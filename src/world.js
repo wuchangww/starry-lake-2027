@@ -1,32 +1,72 @@
 import * as T from 'three'
 import {random} from './show.js'
 import {foreground} from './pier.js'
+import {skySpan} from './sky.js'
+import {decodeStrokes} from './flow.js'
 
 const v3=(x,y,z)=>new T.Vector3(x,y,z)
 const mesh=(g,m)=>new T.Mesh(g,m)
 
-export async function world(renderer,scene,camera){
+export async function world(renderer,scene,camera,reduced){
   const load=new T.TextureLoader()
-  const [sky,bank]=await Promise.all(['sky','bank'].map(async n=>{
-    const t=await load.loadAsync(import.meta.env.BASE_URL+n+'.webp')
-    t.colorSpace=T.SRGBColorSpace
-    t.wrapS=T.MirroredRepeatWrapping
-    return t
-  }))
+  const [sky,bank,paintData]=await Promise.all([
+    ...['sky','bank'].map(async n=>{
+      const t=await load.loadAsync(import.meta.env.BASE_URL+n+'.webp')
+      t.colorSpace=T.SRGBColorSpace
+      t.wrapS=T.MirroredRepeatWrapping
+      return t
+    }),
+    fetch(import.meta.env.BASE_URL+'strokes.bin').then(r=>r.arrayBuffer()).then(decodeStrokes)
+  ])
   const rnd=random(5881)
   const time={value:0}, night={value:1}, fire={value:0}, span={value:1.75}
   const dome=mesh(new T.SphereGeometry(215,64,40),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, uniforms:{sky:{value:sky},night,span},
+    side:T.BackSide, depthWrite:false, uniforms:{sky:{value:sky},night,span,
+      age:{value:-71},energy:{value:reduced?.53:1},flow:{value:paintData.texture}},
     vertexShader:`varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 dir;uniform float night,span;uniform sampler2D sky;
+    fragmentShader:`varying vec3 dir;uniform float night,span,age,energy;uniform sampler2D sky;
+    uniform sampler2D flow;
+    vec3 dab(vec4 m){
+      if(m.g<.007)return vec3(0.);
+      float at=m.r*(255./31.);
+      float phase=age-at;
+      float tail=.52+1.18*m.b;
+      float strike=smoothstep(-.18,.05,phase)*(1.-smoothstep(.06,tail,phase));
+      float amber=smoothstep(.08,.51,phase)*(1.-smoothstep(.53,tail+1.4,phase));
+      float before=age+.67*at+.62*m.b;
+      float inhale=smoothstep(-1.4,0.,before)*(1.-smoothstep(.05,1.36,before));
+      float weight=m.g*(.55+.45*m.b);
+      vec3 cyan=mix(vec3(.038,.34,1.),vec3(.32,.86,1.),m.a);
+      vec3 warm=mix(vec3(1.,.49,.1),vec3(1.,.88,.46),m.a);
+      return weight*(cyan*(strike*1.57+inhale*1.15)+warm*amber*(.16+.42*m.a));
+    }
+    vec3 paintLight(vec2 uv){
+      // Evaluate neighbours before filtering. Interpolating timestamps would
+      // make unrelated brush marks flash in the spaces between them.
+      vec2 xy=uv*vec2(textureSize(flow,0))-.5;
+      ivec2 q=ivec2(floor(xy));vec2 f=fract(xy);
+      vec3 a=mix(dab(texelFetch(flow,q,0)),dab(texelFetch(flow,q+ivec2(1,0),0)),f.x);
+      vec3 b=mix(dab(texelFetch(flow,q+ivec2(0,1),0)),dab(texelFetch(flow,q+ivec2(1,1),0)),f.x);
+      return mix(a,b,f.y);
+    }
     void main(){
       vec3 n=normalize(dir);
       vec2 uv=vec2(.5+atan(n.x,-n.z)/span,.095+asin(n.y)*1.19);
-      vec3 col=texture2D(sky,uv).rgb;
+      vec2 sampleUV=uv;
+      if(uv.y>.76)sampleUV.y=.76+.238*tanh((uv.y-.76)/.265);
+      vec3 paint=texture2D(sky,sampleUV).rgb;
+      vec3 col=paint;
       vec3 base=vec3(.004,.009,.034);
       col=mix(base,col*vec3(.79,.86,.96),night);
       col+=vec3(.061,.047,.09)*exp(-max(0.,n.y)*13.);
+      if(age> -5.7 && age<10. && sampleUV.y>.32 && sampleUV.y<.975){
+        float envelope=smoothstep(-5.7,-3.3,age)*(1.-smoothstep(7.7,10.,age));
+        vec3 relief=.19+sqrt(paint)*vec3(.96,1.22,1.49);
+        vec3 light=paintLight(sampleUV)*energy*envelope*relief;
+        col+=light/(1.+light*.99);
+      }
+      col*=1.-.58*smoothstep(.91,1.13,uv.y);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
@@ -165,15 +205,16 @@ export async function world(renderer,scene,camera){
   scene.add(key,new T.HemisphereLight(0xb6d4ff,0x48214b,1.48))
   let tick=0,interval=1
   return {
-    pier,
+    pier,marks:paintData.marks,
     ripple(p,t){touches[ti++%touches.length].set(p.x,p.z,t)},
     resize(w,h,settings){
       tick=0;interval=settings.interval
       const k=Math.min(1,settings.reflection/Math.max(w,h))
       rt.setSize(Math.round(w*k),Math.round(h*k))
-      span.value=Math.max(1.64,2*Math.atan(.63*w/h)*1.16)
+      span.value=skySpan(w/h)
     },
-    draw(t,brightness,flash){
+    draw(t,brightness,flash,showTime){
+      dome.material.uniforms.age.value=showTime-71
       time.value=t;night.value=brightness;fire.value=flash
       wind.rotation.z=-t*.032
       windMat.opacity=brightness*.56

@@ -42,9 +42,16 @@ try{
   await page.waitForFunction(()=>window.preview.show.charge>.4)
   await page.mouse.up()
   assert.equal(await mode(),'finale')
-  await seek(72)
+  await seek(72.7)
   await page.waitForFunction(()=>window.preview.lights.boomed)
-  assert.ok(await page.evaluate(()=>window.preview.lights.n>10000))
+  const flow=await page.evaluate(()=>{
+    const {lights}=window.preview
+    return {visible:lights.n,triangles:lights.brush.indices,flash:lights.flash,shells:lights.shells.length}
+  })
+  assert.ok(flow.visible>1000)
+  assert.equal(flow.triangles,0)
+  assert.equal(flow.flash,0)
+  assert.equal(flow.shells,0)
   await seek(89.7)
   await page.waitForFunction(()=>window.preview.show.mode==='free')
   await page.touchscreen.tap(195,267)
@@ -75,6 +82,14 @@ try{
   assert.equal(await mode(),'show')
   await page.setViewportSize({width:1120,height:650})
   await page.waitForFunction(()=>window.preview.camera.aspect>1.7)
+  await page.goto(server.resolvedUrls.local[0]+'?preview=1#wish')
+  await page.waitForFunction(()=>window.preview)
+  assert.equal(await mode(),'wish')
+  assert.equal(await page.evaluate(()=>window.preview.show.t),65)
+  await page.mouse.down()
+  await page.waitForFunction(()=>window.preview.show.charge>.4)
+  await page.mouse.up()
+  assert.equal(await mode(),'finale')
   assert.deepEqual(errors,[])
   console.log('OK · start, sound, pause, launch, drag, wish, release, finale, scatter, draw heart, cancel, replay, landscape')
 }finally{await browser.close();await server.close()}

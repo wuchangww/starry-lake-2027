@@ -47,6 +47,11 @@ export class LakeAudio{
     this.noiseAt(0,1.6*k,520,3400,.11*k,0,'bandpass',.26*k)
   }
   splash(){this.noiseAt(0,.75,2600,470,.12,0,'bandpass',.08)}
+  unfurl(){
+    this.noiseAt(0,3.8,185,55,.36,0,'lowpass',.36)
+    this.noiseAt(.08,4.9,520,2400,.092,-.62,'bandpass',1.05)
+    this.noiseAt(.22,5.4,650,2900,.085,.62,'bandpass',1.36)
+  }
   boom(k,x){
     this.noiseAt(.09,1.9*k+1,360,52,1.44*k,x)
     this.noiseAt(.07,.42,3700,330,.22*k,x)

@@ -1,12 +1,12 @@
 # 星夜花火 · 2027
 
-[打开湖边夜景](https://wuchangww.github.io/starry-lake-2027/)
+[打开湖边夜景](https://wuchangww.github.io/starry-lake-2027/) · [从许愿开始看压轴](https://wuchangww.github.io/starry-lake-2027/#wish)
 
 一场在手心里展开的 3D 烟花秀。轻触湖面，陪小黑猫坐一会儿。当 2026 最后一粒光落进湖里，按住屏幕许个愿，再松手。
 
 <p>
   <img width="31%" alt="栈道上的灯与猫" src="art/opening.png">
-  <img width="31%" alt="湖上压轴花火" src="art/bloom.png">
+  <img width="31%" alt="漩涡中的笔触逐一亮起" src="art/bloom.png">
   <img width="31%" alt="余烬汇成新年" src="art/embers.png">
 </p>
 
@@ -37,13 +37,17 @@ flowchart TD
   E --> F[静候许愿 · 演出计时暂停]
   F -->|短触或取消| F
   F -->|长按再松手| G[65–71 秒 金光升空]
-  G --> H[71–77 秒 八尺玉]
-  H --> I[77–90 秒 金雨变成 2027]
+  G --> H[71–77 秒 漩涡中的笔触逐一亮起]
+  H --> I[77–90 秒 从笔触中飘出的金光汇成 2027]
   I --> J[自由探索]
   J -->|再看一次| B
 ```
 
-全程约 90 秒，另加许愿等待。八尺玉是作品中虚构的超大花火。主场景通过 Three.js 实时渲染，前景、船和猫为程序化模型。天空和弧形远岸使用油画贴图，水面由第二台反射相机和 GLSL 着色器绘制。粒子坐标按时间、重力、阻力和数字曲线计算。没有预渲染视频。
+全程约 90 秒，另加许愿等待。主场景通过 Three.js 实时渲染，前景、船和猫为程序化模型。天空和弧形远岸使用油画贴图，水面由第二台反射相机和 GLSL 着色器绘制。
+
+压轴的火光钻进漩涡，沿着两条旋臂逐笔传递。用结构张量估计笔触的局部方向，以亮脊为种子做分水岭分割，得到 4,072 个候选片段。其中 2,297 段位于旋臂附近，按各自轮廓、轴向和延迟在着色器里发光。暗缝保留，最后金光从笔触中飘出，汇成新年的数字。
+
+浏览器直接读取 public/strokes.bin，无需安装图像分析工具。更换天空时可使用 Python 3.10、NumPy、SciPy 和 opencv-python-headless 运行 `python tools/detect_strokes.py` 重新提取笔触，并在 src/flow.js 和 src/sky.js 中调整旋臂路线与漩涡中心。
 
 ## 开发和验证
 
@@ -57,6 +61,7 @@ npm run build
 npx playwright install chromium --only-shell
 npm run qa
 node tests/live.mjs
+node tests/wish.mjs
 ```
 
 - `npm run qa` 在开发模式验证触控、暂停、镜头、许愿、粒子和重播。

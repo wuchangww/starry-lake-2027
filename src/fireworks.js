@@ -1,6 +1,10 @@
 import * as T from 'three'
 import {clamp, ease, random} from './show.js'
 import {HOLD_SECONDS} from './gesture.js'
+import {Brush} from './brush.js'
+import {eyePosition} from './sky.js'
+import {petals} from './bloom.js'
+import {projectMarks} from './flow.js'
 
 const TAU=2*Math.PI
 const gold=[1,.64,.21],cream=[1,.9,.59],blue=[.3,.88,1]
@@ -43,8 +47,10 @@ function throwShape(type,i,count){
   return [Math.cos(v)*circle,lat*r,Math.sin(v)*circle]
 }
 export class Lights{
-  constructor(scene,sound,small){
+  constructor(scene,sound,small,marks){
+    this.marks=marks
     this.sound=sound;this.small=small
+    this.brush=new Brush(scene,small)
     this.count=small?5000:10300
     this.max=small?36500:72000
     this.xyz=new Float32Array(this.max*3)
@@ -95,6 +101,8 @@ export class Lights{
   resize(w,h,height){
     this.w=w;this.h=h;this.dpr=height/h
     this.unit=H*Math.min(.98,w/h)
+    this.paint=projectMarks(this.marks,w/h)
+    this.sources=this.paint.filter(m=>m.delay<5.2&&m.strength>.43&&Math.abs(m.x)<.55*w/h)
     this.pixels.value=Math.max(.65,height/850)
   }
   add(x,y,z,r,c,k=1){
@@ -116,10 +124,11 @@ export class Lights{
   shoot(now,{x,y,size,palette,kind='peony',point}){
     if(this.shells.length>=(this.small?11:14))this.shells.shift()
     const c=hues[palette],count=kind==='heart'?(this.small?148:212):this.small?82:145
-    const origin=point||new T.Vector3(x*this.unit,kind==='fan'?.44:(.61-y)*H,Z)
+    const origin=point||new T.Vector3(x*this.unit,kind==='fan'?.78:(.61-y)*H,Z)
     const duration=kind==='fan'?0:point?.46:1.03+rnd()*.39
     const rays=Array.from({length:count},(_,i)=>[...throwShape(kind,i,count),.67+rnd()*.48,rnd()])
-    this.shells.push({now,x:origin.x,y:origin.y,z:origin.z,radius:size*Math.min(H,this.unit*1.45),kind,c,rays,duration,hit:false})
+    const scale=kind==='fan'?1.42:kind==='peony'?1.17:1
+    this.shells.push({now,x:origin.x,y:origin.y,z:origin.z,radius:scale*size*Math.min(H,this.unit*1.45),kind,c,rays,duration,hit:false})
     if(duration)this.sound.launch(.38)
   }
   handwriting(camera,pen,held,now){
@@ -190,12 +199,20 @@ export class Lights{
         }
         continue
       }
-      const willow=s.kind==='willow',fan=s.kind==='fan'
+      const fan=s.kind==='fan'
       if(!s.hit){
         s.hit=true;this.flash=Math.max(this.flash,fan?.09:.23)
         this.sound.boom(fan?.19:.55,clamp(s.x/12,-1,1))
       }
-      if(t<.36)this.add(s.x,s.y,s.z,118,s.c,(1-t/.36)*.65)
+      if(t<.69)this.add(s.x,s.y,s.z,118,s.c,(1-t/.69)*.57)
+      if(!fan&&t<1.45){
+        const glow=1-ease(.24,1.45,t)
+        for(let i=0;i<36;i++){
+          const [dx,dy,dz,j]=this.orbits[i]
+          const r=s.radius*(1-Math.exp(-t*2))*.47
+          this.add(s.x+dx*r,s.y+dy*r-.56*t*t,s.z+dz*r,3+5*j,cream,glow)
+        }
+      }
       if(s.kind==='heart'){
         const fade=1-ease(1.45,3.15,t)
         for(const [dx,dy,dz,life,shade] of s.rays){
@@ -226,31 +243,28 @@ export class Lights{
         }
         continue
       }
-      const count=willow||fan?31:s.kind==='peony'?14:6
-      for(const [dx,dy,dz,life,shade] of s.rays){
-        const length=(willow?3.8:fan?2.09:2.8)*life
-        if(t>length)continue
-        const c=shade>.85?cream:s.c
-        const light=(1-ease(length*.36,length,t))*(.75+.25*Math.sin(shade*125+t*14))
-        for(let j=0;j<count;j++){
-          const q=j/count
-          const age=t-q*Math.min(t,willow?1.12:.49)
-          const r=s.radius*(1-Math.exp(-age*(fan?2:2.55)))
-          const y=s.y+dy*r-age*age*(fan?1.81:willow?.91:.45)
-          const x=s.x+dx*r+.09*age*age,z=s.z+dz*r
-          if(y<0)break
-          if(j===0){
-            this.add(x,y,z,17,c,.57*light)
-            this.add(x,y,z,4.6,c,1.65*light)
-          }else {
-            this.add(x,y,z,5.2-q*2.2,c,(1-q)*light*(willow?.75:.46))
-            if(j%2&&shade>.38)this.connect(c,light*(1-q)*.4)
-          }
-        }
+      petals(this,s,t)
+    }
+  }
+  paintGlints(age,camera){
+    const depth=camera.position.z-Z
+    for(const m of this.paint){
+      const a=age-m.delay
+      const approach=age+.67*m.delay+.62*m.seed
+      const energy=ease(-.94,0,approach)*(1-ease(0,1.25,approach))*.7+
+        ease(-.14,.19,a)*(1-ease(.23,1.24,a))
+      if(energy<.01)continue
+      const x=camera.position.x+m.x*depth,y=camera.position.y+m.y*depth
+      const k=m.strength*energy
+      this.add(x,y,Z,Math.min(44,16+m.length*.71),blue,.27*k)
+      if(m.seed>.58){
+        const pulse=Math.max(0,Math.cos(a*5.4+m.seed*41))**4
+        this.add(x,y,Z,6,cream,pulse*k)
       }
     }
   }
-  years(t,now,mode,charge){
+  years(t,now,mode,charge,camera){
+    const {x:cx,y:cyEye}=eyePosition(camera,Z)
     const unit=this.unit,old=t<65,N=this.count
     const width=unit*.79,cy=10.36
     let brightness=1-.95*this.penDim
@@ -267,59 +281,48 @@ export class Lights{
       const u=gate?0:(t-65)/6
       const rise=gate?0:1-(1-u)**1.7
       if(!gate&&!this.lifted){this.sound.launch(1.45);this.lifted=true}
-      const y=.33+rise*11.6
-      for(let i=0;i<620;i++){
+      const x=cx*rise,y=mix(.33,cyEye,rise)
+      for(let i=0;i<710;i++){
         const [dx,dy,dz,j,l,a]=this.orbits[i]
         const q=gate?1-charge*.95:0
         const r=q*(.3+1.33*l)*(.8+.2*Math.sin(now*1.6+j*9))
-        const tail=gate?0:Math.min(y-.16,5.5)*j*j
-        this.add(Math.sin(now*2+a*TAU)*r+dx*tail*.06,y+Math.abs(dy)*r-tail,Z+dz*(1+tail),2.6+a*2.4,gold,.6+.28*charge-.08*tail)
+        const tail=gate?0:Math.min(y-.16,6.4)*j*j*(1-ease(.82,1,u))
+        const th=now*2+a*TAU
+        this.add(x+Math.sin(th)*r+dx*tail*.12-cx*tail/cyEye,y+Math.abs(dy)*r-tail,
+          Z+dz*(1+tail),2.6+a*2.4,gold,(.6+.28*charge-.08*tail)*(1-ease(.91,1,u)))
       }
-      this.glint(0,y,Z,cream,1+charge)
+      if(!gate)this.paintGlints(t-71,camera)
+      this.glint(x,y,Z,cream,1+charge+1.75*ease(.82,1,u))
       return
     }
     if(!old&&!this.boomed){
-      this.boomed=true;this.flash=1.85;this.sound.boom(1.65,0)
+      this.boomed=true;this.sound.unfurl()
     }
     const age=t-71
-    const R=Math.min(13.65,unit*.575)
-    if(!old&&age<8.2){
-      const strength=1-ease(4.3,8.2,age)
-      const rays=this.small?390:690
-      if(age<1.35)this.add(0,11.93,Z,138,cream,(1-age/1.35)*.86)
-      for(let i=0;i<rays;i++){
-        const [,,z,j,l,h]=this.orbits[i]
-        const th=i*2.4,core=i%6===0
-        const radius=R*(core?.34:.72+.33*j)
-        const dx=Math.sin(th)*radius,dy=Math.cos(th)*radius
-        const light=strength*(.93+.38*Math.sin(now*5+j*18))
-        const steps=core?11:48
-        let visible=false
-        for(let n=0;n<steps;n++){
-          const u=n/steps,a=Math.max(0,age-u*Math.min(age,4.6))
-          const scale=1-Math.exp(-a*1.39)
-          const x=dx*scale+.084*a*a*l
-          const y=11.93+dy*scale-a*a*(.31+h*.16)
-          const c=core?blue:h>.74?cream:gold
-          if(y<0){visible=false;continue}
-          this.add(x,y,Z+z*6*scale, (n===0?11:6-u*3),c,light*(1-u)*(n===0?1.36:.83))
-          if(visible&&!core&&j>.28)this.connect(c,light*(1-u)*.62)
-          visible=true
-          if(n===0)this.add(x,y,Z+z*6*scale,26,c,light*.19)
-        }
-      }
-    }
+    if(!old&&age<8)this.paintGlints(age,camera)
+    if(!old&&age<.64)this.glint(cx,cyEye,Z,cream,2.75*(1-ease(0,.64,age)))
     for(let i=0;i<N;i++){
       const [dx,dy,dz,j,l,h]=this.orbits[i]
       const p=old?this.oldYear[i]:this.newYear[i]
       const d=old?1-ease(60.6+j,62.7+j,t):brightness
       if(d<=0)continue
       const q=ease(.0,.78,k-.19*(p.k===3?p.u:j))
-      const radius=old?unit*.62:R*(1-Math.exp(-age*1.11))
       const drift=old?(1-d)*5:0
-      let x=mix(dx*radius,p.x*width,q)+.041*Math.sin(now+l*34)+dx*drift
-      let y=mix(old?10.8+dy*9:11.93+dy*radius-Math.min(8,age*age*.12),cy+p.y*width,q)+.048*Math.cos(now*.8+j*31)-drift
-      let z=Z+dz*(.65+6*(1-q))
+      let x=dx*unit*.62,y=10.8+dy*9,z=Z+dz*(.65+6*(1-q))
+      let ready=old?ease(52,54,t):1
+      if(!old&&q<1){
+        const mark=this.sources[Math.floor(l*this.sources.length)]
+        const elapsed=age-mark.delay
+        ready=ease(.17,1.16,elapsed)*(.055+.32*ease(3.4,5.9,age)+.625*q)
+        if(ready===0)continue
+        const depth=camera.position.z-z
+        const loose=ease(4.1,8,age)
+        const spread=.44+loose*3.2
+        x=camera.position.x+mark.x*depth+dx*spread
+        y=camera.position.y+mark.y*depth+dy*spread-loose*(3.6+2.2*h)
+      }
+      x=mix(x,p.x*width,q)+.041*Math.sin(now+l*34)+dx*drift
+      y=mix(y,cy+p.y*width,q)+.048*Math.cos(now*.8+j*31)-drift
       x+=Math.sin(q*Math.PI)*Math.cos(l*6.28)*1.42
       y+=Math.sin(q*Math.PI)*Math.sin(l*6.28)*1.42
       for(const v of this.pushes){
@@ -327,15 +330,10 @@ export class Lights{
         const kick=ease(0,.14,a)*(1-ease(.18,1.55,a))*Math.exp(-.24*(vx*vx+vy*vy))
         x+=(vx+dx)*kick*2;y+=(vy+dy)*kick*2;z+=dz*kick*4
       }
-      const c=old&&p.k!==3?blue:h>.8?cream:gold
+      const c=(old?p.k!==3:age<2+3*j)?blue:h>.8?cream:gold
       const intensity=(.59+.39*Math.sin(j*88+now*(1.3+2*l)))*d
-      const ready=old?ease(52,54,t):ease(.05,.78,age)
       this.add(x,y,z,h>.94?15:3.2+2.85*h,c,intensity*ready*(h>.94?.36:1.09))
       if(h>.968)this.add(x,y,z,35,c,.066*q*d)
-      if(!old&&i<330&&age<8){
-        const a=clamp((age-1)/6)
-        this.add(dx*11,12+dy*10-a*a*9,Z+a*28*(.95+l*.11),2.2,gold,.55*ease(0,.3,a)*(1-ease(.75,1,a)))
-      }
     }
     if(old&&t>61){
       let q=ease(61.7,65,t)
@@ -343,13 +341,15 @@ export class Lights{
     }
   }
   update(now,dt,show,camera,pen,held){
+    this.brush.reset()
     this.m=0;this.n=0;this.flash*=Math.exp(-dt*3.1)
     const drawing=pen?.kind==='draw'||this.afterglow&&now-this.afterglow.at<.46
     this.penDim=clamp(this.penDim+dt*(drawing?4:-2))
     this.handwriting(camera,pen,held,now)
     this.pushes=this.pushes.filter(p=>now-p.now<1.55)
-    if(show.t>=52)this.years(show.t,now,show.mode,show.charge)
+    if(show.t>=52)this.years(show.t,now,show.mode,show.charge,camera)
     this.bursts(now)
+    this.brush.upload()
     const shooting=now%17
     if(shooting>7&&shooting<8.6&&(show.t<52||show.mode==='free')){
       for(let i=0;i<82;i++){
@@ -370,6 +370,7 @@ export class Lights{
     for(const buf of Object.values(this.g.attributes)){
       buf.clearUpdateRanges();buf.addUpdateRange(0,this.n*buf.itemSize);buf.needsUpdate=true
     }
-    return this.flash+(show.t>=71?1.17*(1-ease(73,79,show.t))+.19*ease(80,84,show.t):0)
+    const skyLight=ease(68,71.8,show.t)*(1-ease(74.8,81,show.t))
+    return this.flash+.24*skyLight+.19*ease(80,84,show.t)
   }
 }

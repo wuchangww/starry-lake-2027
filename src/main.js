@@ -1,7 +1,8 @@
 import * as T from 'three'
-import {Show, cues, clamp, ease} from './show.js'
+import {Show, cues, clamp, ease, GATE} from './show.js'
 import {HOLD_SECONDS, appendPoint, bounds, heartPath} from './gesture.js'
 import {world} from './world.js'
+import {eyeYaw} from './sky.js'
 import {Lights} from './fireworks.js'
 import {LakeAudio} from './audio.js'
 import {Quality} from './quality.js'
@@ -28,8 +29,9 @@ function resize(){
   lake.resize(canvas.width,canvas.height,settings)
   lights.resize(w,h,canvas.height)
   if(show.paused){
-    lights.update(now,0,show)
-    lake.draw(now,lastBrightness,lastFlash)
+    placeCamera(0)
+    lights.update(now,0,show,camera)
+    lake.draw(now,lastBrightness,lastFlash,show.t)
   }
 }
 function placeCamera(dt){
@@ -42,8 +44,10 @@ function placeCamera(dt){
   const drift=reduced?0:.006*Math.sin(now*.21)
   const orbit=clamp(yaw,-.28,.28)
   camera.position.set(-orbit*3.35,2.55+(reduced?0:.013*Math.sin(now*.42)),6.45+.45*lift)
-  camera.rotation.set(.058+pitch+(reduced?.036:.116)*lift,orbit*.42+drift,0,'YXZ')
-  camera.zoom=zoom*(1-.085*lift)
+  const follow=1-.78*lift
+  camera.rotation.set(.058+pitch*follow+(reduced?.135:.168)*lift,
+    orbit*.42*follow+drift*(1-lift)+eyeYaw(camera.aspect)*lift,0,'YXZ')
+  camera.zoom=(1+(zoom-1)*follow)*(1-.102*lift)
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 function position(x,y,plane=skyPlane){
@@ -226,24 +230,31 @@ function frame(stamp){
   sound.sync(show,now)
   placeCamera(dt)
   const night=1-.72*ease(0,5,show.t)+.14*ease(52,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
+    +.38*ease(65,70.5,show.t)*(1-ease(72,81,show.t))
   const flash=lights.update(now,dt,show,camera,pen,pen?held(pen):0)
   lastBrightness=night
   lastFlash=flash*(reduced?.4:1)
-  lake.draw(now,lastBrightness,lastFlash)
+  lake.draw(now,lastBrightness,lastFlash,show.t)
   ui()
 }
 async function init(){
   canvas.style.pointerEvents='none'
   renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
   canvas.addEventListener('webglcontextrestored',()=>{quality.reset();resize()})
-  lake=await world(renderer,scene,camera)
-  lights=new Lights(scene,sound,mobile)
+  lake=await world(renderer,scene,camera,reduced)
+  lights=new Lights(scene,sound,mobile,lake.marks)
   resize();window.addEventListener('resize',resize)
+  if(location.hash==='#wish'){
+    show.start();show.step(GATE);bar.hidden=false
+  }
   canvas.style.pointerEvents='auto'
   prior=performance.now()
   renderer.setAnimationLoop(frame)
   if(import.meta.env.DEV){
-    window.preview={show,lights,camera,renderer,quality,seek(t){
+    window.preview={show,lights,camera,renderer,quality,
+      paint(){frame(prior);frame(prior);frame(prior)},
+      recent(t){for(const cue of score)if(cue.t<=t&&t-cue.t<5.6)lights.shoot(now+cue.t-t,cue)},
+      seek(t){
       lights.reset();index=score.findIndex(q=>q.t>=t);if(index<0)index=score.length
       show.t=t;show.mode=t>=90?'free':t>65?'finale':t===65?'wish':'show'
       if(show.mode==='free')freeAt=now
