@@ -1,6 +1,5 @@
 import * as T from 'three'
-import {clamp, ease, random} from './show.js'
-import {HOLD_SECONDS} from './gesture.js'
+import {clamp, ease, random, flight} from './show.js'
 import {Brush} from './brush.js'
 import {eyePosition} from './sky.js'
 import {petals} from './bloom.js'
@@ -97,9 +96,9 @@ export class Lights{
     this.motes=Array.from({length:small?115:220},()=>[sym()*15,rnd()*3,5-rnd()*15,rnd()])
     this.reset()
   }
-  reset(){this.shells=[];this.afterglow=null;this.penDim=0;this.pushes=[];this.flash=0;this.boomed=false;this.lifted=false}
+  reset(){this.shells=[];this.pushes=[];this.flash=0;this.boomed=false;this.lifted=false}
   resize(w,h,height){
-    this.w=w;this.h=h;this.dpr=height/h
+
     this.unit=H*Math.min(.98,w/h)
     this.paint=projectMarks(this.marks,w/h)
     this.sources=this.paint.filter(m=>m.delay<5.2&&m.strength>.43&&Math.abs(m.x)<.55*w/h)
@@ -121,58 +120,17 @@ export class Lights{
     }
     this.m++
   }
-  shoot(now,{x,y,size,palette,kind='peony',point}){
+  shoot(now,{x,y,size,palette,kind='peony',point,t}){
     if(this.shells.length>=(this.small?11:14))this.shells.shift()
     const c=hues[palette],count=kind==='heart'?(this.small?148:212):this.small?82:145
     const origin=point||new T.Vector3(x*this.unit,kind==='fan'?.78:(.61-y)*H,Z)
-    const duration=kind==='fan'?0:point?.46:1.03+rnd()*.39
+    const duration=point?.46:flight({kind,t})
     const rays=Array.from({length:count},(_,i)=>[...throwShape(kind,i,count),.67+rnd()*.48,rnd()])
     const scale=kind==='fan'?1.42:kind==='peony'?1.17:1
     this.shells.push({now,x:origin.x,y:origin.y,z:origin.z,radius:scale*size*Math.min(H,this.unit*1.45),kind,c,rays,duration,hit:false})
     if(duration)this.sound.launch(.38)
   }
-  handwriting(camera,pen,held,now){
-    const tail=this.afterglow
-    if(tail&&now-tail.at>.85)this.afterglow=null
-    if(!camera||(!this.afterglow&&(!pen||held<.1)))return
-    // Project onto a camera-facing plane, keeping the ink under the fingertip.
-    const depth=1.1,scale=depth*Math.tan(camera.fov*Math.PI/360)/camera.zoom
-    const size=depth*this.dpr/(28*this.pixels.value),p=new T.Vector3()
-    const dot=(x,y,r,c,k)=>{
-      p.set((2*x/this.w-1)*scale*camera.aspect,(1-2*y/this.h)*scale,-depth)
-      p.applyQuaternion(camera.quaternion).add(camera.position)
-      this.add(p.x,p.y,p.z,r*size,c,k)
-    }
-    const stroke=(path,age,center)=>{
-      const fade=1-ease(.02,center?.5:.85,age)
-      if(fade<=0)return
-      const collapse=center?ease(0,.48,age):0
-      for(let i=0;i<path.length;i++){
-        const pos=path[i],j=this.orbits[i]
-        const x=center?mix(pos.x,center.x,collapse):pos.x+j[0]*age*45
-        const y=center?mix(pos.y,center.y,collapse):pos.y+j[1]*age*45+age*age*35
-        dot(x,y,12,gold,.83*fade)
-        if(i)this.connect(cream,fade*.9)
-      }
-      for(let i=0;i<path.length;i+=2){
-        const {x,y}=path[i],j=this.orbits[i],phase=now*6+18*j[4]
-        const r=8+12*j[3]+age*32
-        dot(x+j[0]*r,y+j[1]*r+age*age*23,4+7*j[5],i%6?gold:cream,(.92+.69*Math.sin(phase))*fade)
-      }
-    }
-    if(this.afterglow)stroke(tail.path,now-tail.at,tail.heart?tail.center:null)
-    if(!pen||held<.1)return
-    const {x,y}=pen.path.at(-1),drawing=pen.kind==='draw'
-    if(drawing)stroke(pen.path,0,null)
-    const strength=ease(.1,HOLD_SECONDS,held)
-    const radius=drawing?12:24+10*strength+3*Math.sin(held*5)
-    for(let i=0;i<48;i++){
-      const a=now*3+i*TAU/48,r=radius*(1+.09*Math.sin(3*a+now))
-      dot(x+Math.cos(a)*r,y+Math.sin(a)*r,i%8?5:13,gold,strength*(i%8?.65:1.4))
-    }
-    dot(x,y,48,gold,.64*strength)
-    dot(x,y,14,cream,2*strength)
-  }
+
   push(point,now){
     if(!point)return
     const last=this.pushes.at(-1)
@@ -267,14 +225,7 @@ export class Lights{
     const {x:cx,y:cyEye}=eyePosition(camera,Z)
     const unit=this.unit,old=t<65,N=this.count
     const width=unit*.79,cy=10.36
-    let brightness=1-.95*this.penDim
-    if(mode==='free'){
-      for(const s of this.shells)if(s.kind==='heart'){
-        const a=now-s.now
-        brightness=Math.min(brightness,1-.93*ease(.1,.62,a)*(1-ease(2,3.55,a)))
-      }
-    }
-    const k=old?ease(53,56.5,t):ease(77,83,t)
+    const k=old?ease(54.5,57.9,t):ease(77,83,t)
     const fade=old?1-ease(60,63,t):1
     const gate=mode==='wish'||mode==='holding'
     if(gate||t>=65&&t<71){
@@ -304,12 +255,12 @@ export class Lights{
     for(let i=0;i<N;i++){
       const [dx,dy,dz,j,l,h]=this.orbits[i]
       const p=old?this.oldYear[i]:this.newYear[i]
-      const d=old?1-ease(60.6+j,62.7+j,t):brightness
+      const d=old?1-ease(60.6+j,62.7+j,t):1
       if(d<=0)continue
       const q=ease(.0,.78,k-.19*(p.k===3?p.u:j))
       const drift=old?(1-d)*5:0
       let x=dx*unit*.62,y=10.8+dy*9,z=Z+dz*(.65+6*(1-q))
-      let ready=old?ease(52,54,t):1
+      let ready=old?ease(54.5,56.4,t):1
       if(!old&&q<1){
         const mark=this.sources[Math.floor(l*this.sources.length)]
         const elapsed=age-mark.delay
@@ -340,14 +291,11 @@ export class Lights{
       this.glint(width*.37*(1-q),mix(cy,.35,q*q),Z,cream,1.3-fade*.4)
     }
   }
-  update(now,dt,show,camera,pen,held){
+  update(now,dt,show,camera){
     this.brush.reset()
     this.m=0;this.n=0;this.flash*=Math.exp(-dt*3.1)
-    const drawing=pen?.kind==='draw'||this.afterglow&&now-this.afterglow.at<.46
-    this.penDim=clamp(this.penDim+dt*(drawing?4:-2))
-    this.handwriting(camera,pen,held,now)
     this.pushes=this.pushes.filter(p=>now-p.now<1.55)
-    if(show.t>=52)this.years(show.t,now,show.mode,show.charge,camera)
+    if(show.t>=54.5)this.years(show.t,now,show.mode,show.charge,camera)
     this.bursts(now)
     this.brush.upload()
     const shooting=now%17

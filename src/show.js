@@ -28,10 +28,15 @@ export class Show {
     }
   }
 }
+export function flight({kind,t}){
+  return kind==='fan'?0:1.17+.15*Math.sin(t*4.17)
+}
 export function cues(){
   const list=[], add=(t,x,y,size,palette,kind='peony')=>list.push({t,x,y,size,palette,kind})
   // Normalised composition coordinates. The simulation itself runs in world space.
-  for(let i=0;i<3;i++)for(let j=-i;j<=i;j++)add(.2+i*1.55+Math.abs(j)*.18,j*.17,.52,.18+i*.018,0,'fan')
+  add(.2,-.285,.52,.154,0,'fan')
+  add(1.82,.295,.52,.16,0,'fan')
+  for(let j=-2;j<=2;j++)add(3.52+j*.21,j*.146,.52,.164,0,'fan')
   for(let i=0;i<7;i++)add(5.5+i*1.24,(i%2?1:-1)*(.2-i*.019),.34-i*.016,.1+i*.015,i%3+1)
   for(let i=0;i<3;i++){
     for(const sign of [-1,1]){

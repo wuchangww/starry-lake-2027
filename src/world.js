@@ -3,30 +3,33 @@ import {random} from './show.js'
 import {foreground} from './pier.js'
 import {skySpan} from './sky.js'
 import {decodeStrokes} from './flow.js'
+import {Landscape,paintShader} from './landscape.js'
 
 const v3=(x,y,z)=>new T.Vector3(x,y,z)
 const mesh=(g,m)=>new T.Mesh(g,m)
 
 export async function world(renderer,scene,camera,reduced){
   const load=new T.TextureLoader()
-  const [sky,bank,paintData]=await Promise.all([
+  const [sky,bank,paintData,landscape]=await Promise.all([
     ...['sky','bank'].map(async n=>{
       const t=await load.loadAsync(import.meta.env.BASE_URL+n+'.webp')
       t.colorSpace=T.SRGBColorSpace
       t.wrapS=T.MirroredRepeatWrapping
       return t
     }),
-    fetch(import.meta.env.BASE_URL+'strokes.bin').then(r=>r.arrayBuffer()).then(decodeStrokes)
+    fetch(import.meta.env.BASE_URL+'strokes.bin').then(r=>r.arrayBuffer()).then(decodeStrokes),
+    fetch(import.meta.env.BASE_URL+'landscape.bin').then(r=>r.arrayBuffer()).then(b=>new Landscape(b,innerWidth/innerHeight))
   ])
   const rnd=random(5881)
   const time={value:0}, night={value:1}, fire={value:0}, span={value:1.75}
   const dome=mesh(new T.SphereGeometry(215,64,40),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, uniforms:{sky:{value:sky},night,span,
+    side:T.BackSide, depthWrite:false, uniforms:{sky:{value:sky},night,span,...landscape.uniforms(landscape.sky),
       age:{value:-71},energy:{value:reduced?.53:1},flow:{value:paintData.texture}},
     vertexShader:`varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 dir;uniform float night,span,age,energy;uniform sampler2D sky;
     uniform sampler2D flow;
+    ${paintShader}
     vec3 dab(vec4 m){
       if(m.g<.007)return vec3(0.);
       float at=m.r*(255./31.);
@@ -67,6 +70,11 @@ export async function world(renderer,scene,camera,reduced){
         col+=light/(1.+light*.99);
       }
       col*=1.-.58*smoothstep(.91,1.13,uv.y);
+      if(paintClock<55.){
+        vec2 ink=painted(sampleUV);
+        vec3 under=base*.67+col*vec3(.074,.095,.152);
+        col=mix(under,col,ink.x)+ink.y*(paint*.36+vec3(.012,.032,.061));
+      }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
@@ -83,7 +91,25 @@ export async function world(renderer,scene,camera,reduced){
     a.setXYZ(i,r*Math.sin(u),y*32-2.42,6.45-r*Math.cos(u))
   }
   geo.computeVertexNormals()
-  const shore=mesh(geo,new T.MeshBasicMaterial({map:bank,alphaTest:.35,side:T.DoubleSide}))
+  const shore=mesh(geo,new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms:{bank:{value:bank},fire,...landscape.uniforms(landscape.bank)},
+    vertexShader:`varying vec2 tex;
+      void main(){tex=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 tex;uniform sampler2D bank;uniform float fire;
+      ${paintShader}
+      void main(){
+        vec4 paint=texture2D(bank,tex);
+        if(paint.a<.35)discard;
+        vec3 col=paint.rgb*(vec3(.56,.68,.93)+vec3(.78,.46,.1)*fire);
+        if(paintClock<55.){
+          vec2 ink=painted(tex);
+          vec3 under=vec3(.001,.002,.008)+min(col,vec3(.068))*.055;
+          col=mix(under,col,ink.x)+ink.y*(col*.89+vec3(.011,.018,.033));
+        }
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+      }`
+  }))
   scene.add(shore)
   // Layered stellar brush marks turn on different orbits, independent of the painted sky.
   const stars=[],inks=[]
@@ -96,10 +122,10 @@ export async function world(renderer,scene,camera,reduced){
   dust.setAttribute('position',new T.Float32BufferAttribute(stars,3))
   dust.setAttribute('ink',new T.Float32BufferAttribute(inks,3))
   const field=new T.Points(dust,new T.ShaderMaterial({
-    uniforms:{time,night},blending:T.AdditiveBlending,transparent:true,depthWrite:false,
-    vertexShader:`attribute vec3 ink;uniform float time,night;varying float light;
+    uniforms:{time,night,paintClock:landscape.clock},blending:T.AdditiveBlending,transparent:true,depthWrite:false,
+    vertexShader:`attribute vec3 ink;uniform float time,night,paintClock;varying float light;
       void main(){
-        light=night*(.48+.43*sin(ink.z*80.+time*(1.+ink.y*2.)));
+        light=night*(.48+.43*sin(ink.z*80.+time*(1.+ink.y*2.)))*smoothstep(ink.x*50.,ink.x*50.+2.,paintClock);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         gl_PointSize=2.+8.*pow(ink.x,8.);
       }`,
@@ -138,14 +164,18 @@ export async function world(renderer,scene,camera,reduced){
   outline.setAttribute('position',new T.Float32BufferAttribute(windows,3))
   const pins=new T.Points(outline,new T.ShaderMaterial({
     depthWrite:false,transparent:true,blending:T.AdditiveBlending,
-    vertexShader:`varying float k;
+    uniforms:landscape.uniforms(landscape.bank),
+    vertexShader:`varying float k;varying float coverage;
+    ${paintShader}
     void main(){
       k=fract(sin(position.x*47.)*729.42);
+      vec2 uvBank=vec2(.5+atan(position.x,6.45-position.z)/1.46,(position.y+2.42)/32.);
+      coverage=paintClock<55.?painted(uvBank).x:1.;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       gl_PointSize=2.+pow(k,3.)*8.;
     }`,
-    fragmentShader:`varying float k;
-    void main(){float d=length(gl_PointCoord-vec2(.5));gl_FragColor=vec4(1.,.63,.22,(.5+k)*exp(-d*10.));}`
+    fragmentShader:`varying float k;varying float coverage;
+    void main(){float d=length(gl_PointCoord-vec2(.5));gl_FragColor=vec4(1.,.63,.22,(.5+k)*exp(-d*10.)*coverage);}`
   }))
   scene.add(pins)
   const mirror=new T.PerspectiveCamera()
@@ -154,7 +184,7 @@ export async function world(renderer,scene,camera,reduced){
   const touches=Array.from({length:5},()=>v3(0,0,-100))
   let ti=0
   const water=mesh(new T.PlaneGeometry(240,155),new T.ShaderMaterial({
-    uniforms:{map:{value:rt.texture},time,fire,ring:{value:touches},night},
+    uniforms:{map:{value:rt.texture},time,fire,ring:{value:touches},night,...landscape.uniforms(landscape.bank)},
     vertexShader:`varying vec4 clip;varying vec3 world;
       void main(){
         world=(modelMatrix*vec4(position,1.)).xyz;
@@ -163,6 +193,7 @@ export async function world(renderer,scene,camera,reduced){
       }`,
     fragmentShader:`uniform sampler2D map; uniform float time,fire,night;
     uniform vec3 ring[5]; varying vec4 clip;varying vec3 world;
+    ${paintShader}
     float h(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);
     }
@@ -194,6 +225,30 @@ export async function world(renderer,scene,camera,reduced){
       col+=vec3(.68,.38,.09)*(max(0.,circ)*.65+fire*mirage*(.22+smoothstep(.53,.78,wave)*1.62));
       col+=vec3(.37,.16,.032)*smoothstep(.72,.95,flick)*smoothstep(.45,.85,broad)*exp(-abs(p.x/clip.w-.2)*15.);
       col+=vec3(.55,.3,.08)*smoothstep(.45,.8,luma)*grain;
+      if(paintClock<55.){
+        vec2 dir=vec2(atan(p.x,6.45-p.y),atan(2.55,length(p-vec2(0.,6.45))));
+        vec2 stroke=vec2((.5+dir.x/2.8)*160.,dir.y*200.);
+        stroke.y+=.23*sin(dir.x*56.+dir.y*29.)+.29*(broad-.5)+.17*grain;
+        vec2 ink=vec2(0.);
+        float total=0.;
+        // The wet edges overlap across rows. Let the reflected light shine
+        // through the blue underpainting even before a dab reaches the water.
+        for(int row=0;row<2;row++){
+          float j=floor(stroke.y)+float(row);
+          float offset=stroke.x+h(vec2(j,4.))+.14*flick+.17*sin(stroke.x*5.+j);
+          for(int colID=0;colID<2;colID++){
+            float i=floor(offset)+float(colID);
+            vec2 q=vec2(offset-i,stroke.y-j);
+            float w=pow(max(.0,1.-dot(q,q)*.86),2.);
+            int id=${landscape.lakeBase}+int(clamp(i,0.,159.))+160*int(clamp(j,0.,139.));
+            ink+=inkTime(id,clamp(.5+q.x,.0,1.))*w;
+            total+=w;
+          }
+        }
+        ink/=max(.01,total);
+        vec3 under=col*vec3(.12,.15,.19)+reflection*.31+vec3(.001,.002,.007);
+        col=mix(under,col,ink.x)+ink.y*flick*(.11+wave)*vec3(.061,.13,.23);
+      }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
@@ -205,7 +260,7 @@ export async function world(renderer,scene,camera,reduced){
   scene.add(key,new T.HemisphereLight(0xb6d4ff,0x48214b,1.48))
   let tick=0,interval=1
   return {
-    pier,marks:paintData.marks,
+    pier,marks:paintData.marks,landscape,
     ripple(p,t){touches[ti++%touches.length].set(p.x,p.z,t)},
     resize(w,h,settings){
       tick=0;interval=settings.interval
@@ -215,11 +270,11 @@ export async function world(renderer,scene,camera,reduced){
     },
     draw(t,brightness,flash,showTime){
       dome.material.uniforms.age.value=showTime-71
-      time.value=t;night.value=brightness;fire.value=flash
+      landscape.clock.value=showTime
+      time.value=t;night.value=brightness;fire.value=showTime<55?0:flash
       wind.rotation.z=-t*.032
-      windMat.opacity=brightness*.56
+      windMat.opacity=brightness*.56*Math.min(1,showTime/54)
       key.intensity=flash*4.6
-      shore.material.color.setRGB(.56+flash*.78,.68+flash*.46,.93+flash*.1)
       dome.position.copy(camera.position)
       pier.update(t,flash)
       if(tick++%interval===0){

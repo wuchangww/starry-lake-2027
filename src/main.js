@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Show, cues, clamp, ease, GATE} from './show.js'
-import {HOLD_SECONDS, appendPoint, bounds, heartPath} from './gesture.js'
+
 import {world} from './world.js'
 import {eyeYaw} from './sky.js'
 import {Lights} from './fireworks.js'
@@ -73,7 +73,7 @@ function clearGesture(){
   show.cancel();pointers.clear();gesture=null
 }
 function start(){
-  clearGesture();show.start();lights.reset();index=0
+  clearGesture();show.start();lights.reset();lake.landscape.reset(camera.aspect);index=0
   lastInput=-100;touchedAt=-100;bar.hidden=false;replay.hidden=true;pausedByPage=false
   $('pause').classList.remove('paused');$('pause').ariaLabel='暂停'
   sound.start()
@@ -99,20 +99,19 @@ function ui(){
   else if(show.mode==='wish')text='长按许愿'
   else if(show.mode==='holding')text=show.charge>.28?'松手绽放':'长按许愿'
   else if(show.mode==='show'&&show.t>4&&show.t<8&&touchedAt<0)text='轻触天空，放一朵花火'
-  else if(show.mode==='free'&&now-freeAt<6&&touchedAt<freeAt&&gesture?.kind!=='draw')text='长按画心，轻触放花火'
+  else if(show.mode==='free'&&now-freeAt<5&&touchedAt<freeAt)text='轻触天空，放一朵花火'
   prompt.style.opacity=text?'1':'0'
   if(text&&text!==hint.textContent)hint.textContent=text
   prompt.style.top=show.mode==='idle'?'60.5%':show.mode==='wish'||show.mode==='holding'?'42%':'58%'
   replay.hidden=show.mode!=='free'
 }
-function fire(x,y,power=0,heart=false){
-  // Keep both lobes on screen, even when drawing on water or zoomed in.
-  const inset=Math.min(innerWidth,innerHeight)*.273
-  const point=heart?position(clamp(x,inset,innerWidth-inset),clamp(y,inset,innerHeight-inset)):position(x,y)
+function fire(x,y,power=0){
+  const point=position(x,y)
   if(!point)return
-  point.y=Math.max(point.y,heart?Math.min(9,lights.unit*.3/camera.zoom+1.8):3.5)
-  lights.shoot(now,{point,size:heart?.17/camera.zoom:.1+.1*power,palette:heart?1:Math.floor(Math.random()*5),
-    kind:heart?'heart':power>.68?'willow':'peony'})
+  point.y=Math.max(point.y,3.5)
+  lights.shoot(now,{point,size:.1+.1*power,palette:Math.floor(Math.random()*5),
+    kind:power>.68?'willow':'peony'})
+  if(show.mode==='show')lake.landscape.touch(point,show.t+.46)
 }
 function releaseWish(){
   if(show.release()){
@@ -138,7 +137,7 @@ canvas.addEventListener('pointerdown',e=>{
   }
   const pos=position(x,y)
   const number=show.mode==='free'&&pos&&Math.abs(pos.y-10.36)<lights.unit*.16&&Math.abs(pos.x)<lights.unit*.45
-  gesture={x,y,pressedAt:performance.now(),ori:yaw,tilt:pitch,path:[{x,y}],number,kind:isCat(x,y)?'cat':'tap'}
+  gesture={x,y,pressedAt:performance.now(),ori:yaw,tilt:pitch,number,kind:isCat(x,y)?'cat':'tap'}
   if(gesture.kind==='cat')lake.pier.pet(now)
 })
 canvas.addEventListener('pointermove',e=>{
@@ -152,7 +151,7 @@ canvas.addEventListener('pointermove',e=>{
   }
   const dx=x-g.x,dy=y-g.y
   if(g.kind==='tap'&&Math.hypot(dx,dy)>9){
-    g.kind=held(g)>=HOLD_SECONDS?'draw':g.number?'number':'pan'
+    g.kind=g.number?'number':'pan'
   }
   if(g.kind==='pan'){
     lastInput=now
@@ -160,23 +159,15 @@ canvas.addEventListener('pointermove',e=>{
     pitch=clamp(g.tilt+dy/innerHeight*.54,-.136,.134)
   }
   if(g.kind==='number')lights.push(position(x,y),now)
-  if(g.kind==='draw'){
-    appendPoint(g.path,x,y)
-    if(now-lastRipple>.14)ripple(x,y)
-  }
+
 })
 canvas.addEventListener('pointerup',e=>{
   const g=gesture,x=e.clientX,y=e.clientY
   if(!pointers.delete(e.pointerId)||!g)return
   if(g.kind==='wish'){if(g.id===e.pointerId){releaseWish();clearGesture()}return}
   if(g.kind==='pinch'){if(pointers.size===0)clearGesture();return}
-  if(g.kind==='tap'||g.kind==='draw'){
-    if(g.kind==='draw'){
-      appendPoint(g.path,x,y)
-      const heart=heartPath(g.path),center=bounds(g.path)
-      lights.afterglow={path:g.path,at:now,heart,center}
-      if(heart)fire(center.x,center.y,1,true)
-    }else if(g.number&&held(g)<HOLD_SECONDS)lights.push(position(x,y),now)
+  if(g.kind==='tap'){
+    if(g.number)lights.push(position(x,y),now)
     else if(!ripple(x,y))fire(x,y,clamp(held(g)/1.5))
     touchedAt=now
   }
@@ -222,16 +213,16 @@ function frame(stamp){
   const prev=show.mode
   show.step(dt)
   if(show.mode==='free'&&prev!=='free')freeAt=now
-  if(show.mode==='wish'&&prev==='show'){clearGesture();lights.afterglow=null}
+  if(show.mode==='wish'&&prev==='show')clearGesture()
   if(show.mode==='show'){
     while(index<score.length&&score[index].t<=show.t)lights.shoot(now,score[index++])
   }
-  const pen=gesture?.kind==='tap'||gesture?.kind==='draw'?gesture:null
+
   sound.sync(show,now)
   placeCamera(dt)
-  const night=1-.72*ease(0,5,show.t)+.14*ease(52,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
+  const night=1-.58*ease(54,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
     +.38*ease(65,70.5,show.t)*(1-ease(72,81,show.t))
-  const flash=lights.update(now,dt,show,camera,pen,pen?held(pen):0)
+  const flash=lights.update(now,dt,show,camera)
   lastBrightness=night
   lastFlash=flash*(reduced?.4:1)
   lake.draw(now,lastBrightness,lastFlash,show.t)
@@ -251,7 +242,7 @@ async function init(){
   prior=performance.now()
   renderer.setAnimationLoop(frame)
   if(import.meta.env.DEV){
-    window.preview={show,lights,camera,renderer,quality,
+    window.preview={show,lights,camera,renderer,quality,landscape:lake.landscape,
       paint(){frame(prior);frame(prior);frame(prior)},
       recent(t){for(const cue of score)if(cue.t<=t&&t-cue.t<5.6)lights.shoot(now+cue.t-t,cue)},
       seek(t){

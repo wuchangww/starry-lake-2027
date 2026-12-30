@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Show,cues,GATE,END} from '../src/show.js'
-import {heartPath} from '../src/gesture.js'
+
 
 test('intro does not autoplay and wish intermission is unbounded',()=>{
   const s=new Show()
@@ -25,10 +25,4 @@ test('show cues are sorted and leave room for the year sequence',()=>{
   assert.ok(seq.length>=55)
   for(let i=1;i<seq.length;i++)assert.ok(seq[i].t>=seq[i-1].t&&seq[i].t<51)
   assert.deepEqual(new Set(seq.map(s=>s.kind)),new Set(['fan','peony','willow','ring','heart']))
-})
-test('heart accepts a closed twin-lobed path, rejects a line or circle',()=>{
-  const seq=Array.from({length:70},(_,i)=>Math.PI*2*i/69)
-  assert.ok(heartPath(seq.map(a=>({x:160*Math.sin(a)**3,y:-10*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))}))))
-  assert.ok(!heartPath(seq.map(a=>({x:a*200,y:a*200}))))
-  assert.ok(!heartPath(seq.map(a=>({x:150*Math.cos(a),y:150*Math.sin(a)}))))
 })
