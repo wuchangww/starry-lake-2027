@@ -3,6 +3,7 @@ import {Show, cues, clamp, ease, heartPath} from './show.js'
 import {world} from './world.js'
 import {Lights} from './fireworks.js'
 import {LakeAudio} from './audio.js'
+import {Quality} from './quality.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('lake'), prompt=$('prompt'), hint=$('hint'), bar=$('bar'), replay=$('replay')
@@ -16,12 +17,19 @@ camera.rotation.order='YXZ'
 const ray=new T.Raycaster(),skyPlane=new T.Plane(new T.Vector3(0,0,1),22),surface=new T.Plane(new T.Vector3(0,1,0),0)
 const pointers=new Map()
 let gesture=null, yaw=0, pitch=0, zoom=1, lastInput=-100, touchedAt=-100, lastRipple=-10
-let dpr=1, slow=0,low=mobile,pausedByPage=false
+const quality=new Quality(mobile)
+let pausedByPage=false, lastBrightness=1,lastFlash=0
 function resize(){
   const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight
   camera.aspect=w/h;camera.updateProjectionMatrix()
-  renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)
-  lake.resize(canvas.width,canvas.height);lights.resize(w,h,canvas.height)
+  const settings=quality.settings(w,h,devicePixelRatio)
+  renderer.setDrawingBufferSize(w,h,settings.ratio)
+  lake.resize(canvas.width,canvas.height,settings)
+  lights.resize(w,h,canvas.height)
+  if(show.paused){
+    lights.update(now,0,show)
+    lake.draw(now,lastBrightness,lastFlash)
+  }
 }
 function placeCamera(dt){
   const t=show.t, lock=now-lastInput>3.4&&show.mode!=='free'
@@ -202,10 +210,7 @@ function frame(stamp){
   const dt=clamp((stamp-prior)/1000,0,.25)
   prior=stamp
   if(show.paused||document.hidden)return
-  if(dt>.048&&dt<.24)slow++;else slow=Math.max(0,slow-1)
-  if(slow>78&&dpr>.85){
-    dpr=Math.max(.8,dpr*.78);low=true;resize();slow=0
-  }
+  if(quality.sample(dt))resize()
   now+=dt
   const prev=show.mode
   show.step(dt)
@@ -226,13 +231,15 @@ function frame(stamp){
   placeCamera(dt)
   const night=1-.72*ease(0,5,show.t)+.14*ease(52,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
   const flash=lights.update(now,dt,show)
-  lake.draw(now,night,flash*(reduced?.4:1),low)
+  lastBrightness=night
+  lastFlash=flash*(reduced?.4:1)
+  lake.draw(now,lastBrightness,lastFlash)
   ui()
 }
 async function init(){
   canvas.style.pointerEvents='none'
   renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
-  dpr=Math.min(devicePixelRatio,mobile?1.75:1.5,Math.sqrt(2700000/(innerWidth*innerHeight)))
+  canvas.addEventListener('webglcontextrestored',()=>{quality.reset();resize()})
   lake=await world(renderer,scene,camera)
   lights=new Lights(scene,sound,mobile)
   resize();window.addEventListener('resize',resize)
@@ -240,7 +247,7 @@ async function init(){
   prior=performance.now()
   renderer.setAnimationLoop(frame)
   if(import.meta.env.DEV){
-    window.preview={show,lights,camera,renderer,seek(t){
+    window.preview={show,lights,camera,renderer,quality,seek(t){
       lights.reset();index=score.findIndex(q=>q.t>=t);if(index<0)index=score.length
       show.t=t;show.mode=t>=90?'free':t>65?'finale':t===65?'wish':'show'
       if(show.mode==='free')freeAt=now

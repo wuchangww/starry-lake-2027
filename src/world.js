@@ -163,16 +163,17 @@ export async function world(renderer,scene,camera){
   const key=new T.DirectionalLight(0xffd291,0)
   key.position.set(0,9,-8)
   scene.add(key,new T.HemisphereLight(0xb6d4ff,0x48214b,1.48))
-  let tick=0
+  let tick=0,interval=1
   return {
     pier,
     ripple(p,t){touches[ti++%touches.length].set(p.x,p.z,t)},
-    resize(w,h){
-      const k=Math.min(1,850/Math.max(w,h))
+    resize(w,h,settings){
+      tick=0;interval=settings.interval
+      const k=Math.min(1,settings.reflection/Math.max(w,h))
       rt.setSize(Math.round(w*k),Math.round(h*k))
       span.value=Math.max(1.64,2*Math.atan(.63*w/h)*1.16)
     },
-    draw(t,brightness,flash,low){
+    draw(t,brightness,flash){
       time.value=t;night.value=brightness;fire.value=flash
       wind.rotation.z=-t*.032
       windMat.opacity=brightness*.56
@@ -180,7 +181,7 @@ export async function world(renderer,scene,camera){
       shore.material.color.setRGB(.56+flash*.78,.68+flash*.46,.93+flash*.1)
       dome.position.copy(camera.position)
       pier.update(t,flash)
-      if(!low||tick++%2===0){
+      if(tick++%interval===0){
         mirror.copy(camera)
         mirror.position.y*=-1
         mirror.rotation.x*=-1
