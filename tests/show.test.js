@@ -14,7 +14,7 @@ test('intro does not autoplay and wish intermission is unbounded',()=>{
   assert.equal(s.mode,'wish');assert.equal(s.charge,0)
   s.hold();s.step(3);assert.equal(s.charge,1)
   assert.ok(s.release());assert.equal(s.mode,'finale')
-  s.step(END-GATE);assert.equal(s.mode,'free');assert.equal(s.t,90)
+  s.step(END-GATE);assert.equal(s.mode,'free');assert.equal(s.t,END)
   s.start();assert.equal(s.t,0);assert.equal(s.mode,'show')
 })
 test('no time elapses during pause',()=>{
@@ -23,9 +23,9 @@ test('no time elapses during pause',()=>{
 })
 test('show cues are sorted and leave room for the year sequence',()=>{
   const seq=cues()
-  assert.ok(seq.length>=55)
-  for(let i=1;i<seq.length;i++)assert.ok(seq[i].t>=seq[i-1].t&&seq[i].t<51)
-  assert.ok(seq.every(c=>flight(c)>0&&c.t+flight(c)+1.7<54.5))
+  assert.equal(seq.length,8)
+  for(let i=1;i<seq.length;i++)assert.ok(seq[i].t-seq[i-1].t>1.5&&seq.slice(0,i).every(q=>Math.hypot(q.x-seq[i].x,q.y-seq[i].y)>.13))
+  assert.ok(seq.every(c=>flight(c)>0&&c.t+flight(c)+2.75<20))
 })
 test('each light rises to its paint target without overshoot or descent',()=>{
   for(const c of cues()){

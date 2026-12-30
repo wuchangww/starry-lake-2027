@@ -18,8 +18,8 @@ await snap('idle')
 if(!process.argv.includes('--quick')){
 await page.touchscreen.tap(178,515)
 await snap('opener')
-for(const t of [16,48,56,65,72,76,84,90]){
-  await page.evaluate(t=>window.preview.seek(t),t);if(t===16||t===48)await page.waitForTimeout(1370);await snap('time'+t)
+for(const t of [6,16,22,25,31,38,42,50,56]){
+  await page.evaluate(t=>window.preview.seek(t),t);if(t===6||t===16)await page.waitForTimeout(1370);await snap('time'+t)
 }
 }
 await page.setViewportSize({width:1280,height:720})

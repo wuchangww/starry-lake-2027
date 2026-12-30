@@ -24,7 +24,7 @@ export async function world(renderer,scene,camera,reduced){
   const time={value:0}, night={value:1}, fire={value:0}, span={value:1.75}
   const dome=mesh(new T.SphereGeometry(215,64,40),new T.ShaderMaterial({
     side:T.BackSide, depthWrite:false, uniforms:{sky:{value:sky},night,span,...landscape.uniforms(landscape.sky),
-      age:{value:-71},energy:{value:reduced?.53:1},flow:{value:paintData.texture}},
+      age:{value:-37},energy:{value:reduced?.53:1},flow:{value:paintData.texture}},
     vertexShader:`varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 dir;uniform float night,span,age,energy;uniform sampler2D sky;
@@ -63,8 +63,6 @@ export async function world(renderer,scene,camera,reduced){
       vec3 base=vec3(.004,.009,.034);
       col=mix(base,col*vec3(.79,.86,.96),night);
       col+=vec3(.061,.047,.09)*exp(-max(0.,n.y)*13.);
-      if(paintClock>=90.)
-        col+=litInk(sampleUV)*(.21+sqrt(paint)*.79);
       if(age> -5.7 && age<10. && sampleUV.y>.32 && sampleUV.y<.975){
         float envelope=smoothstep(-5.7,-3.3,age)*(1.-smoothstep(7.7,10.,age));
         vec3 relief=.19+sqrt(paint)*vec3(.96,1.22,1.49);
@@ -72,11 +70,10 @@ export async function world(renderer,scene,camera,reduced){
         col+=light/(1.+light*.99);
       }
       col*=1.-.58*smoothstep(.91,1.13,uv.y);
-      if(paintClock<55.){
+      if(paintClock<20.){
         vec2 ink=painted(sampleUV);
         vec3 under=base*.67+col*vec3(.074,.095,.152);
-        col=mix(under,col,ink.x)+ink.y*(paint*.36+vec3(.012,.032,.061));
-        col+=litInk(sampleUV)*(.145+.59*sqrt(paint));
+        col=mix(under,col,ink.x)+ink.y*(paint*.68+vec3(.031,.103,.223));
       }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
@@ -104,11 +101,10 @@ export async function world(renderer,scene,camera,reduced){
         vec4 paint=texture2D(bank,tex);
         if(paint.a<.35)discard;
         vec3 col=paint.rgb*(vec3(.56,.68,.93)+vec3(.78,.46,.1)*fire);
-        if(paintClock<55.){
+        if(paintClock<20.){
           vec2 ink=painted(tex);
           vec3 under=vec3(.001,.002,.008)+min(col,vec3(.068))*.055;
           col=mix(under,col,ink.x)+ink.y*(col*.89+vec3(.011,.018,.033));
-          col+=litInk(tex)*(.084+.65*sqrt(paint.rgb));
         }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
@@ -129,7 +125,7 @@ export async function world(renderer,scene,camera,reduced){
     uniforms:{time,night,paintClock:landscape.clock},blending:T.AdditiveBlending,transparent:true,depthWrite:false,
     vertexShader:`attribute vec3 ink;uniform float time,night,paintClock;varying float light;
       void main(){
-        light=night*(.48+.43*sin(ink.z*80.+time*(1.+ink.y*2.)))*smoothstep(ink.x*50.,ink.x*50.+2.,paintClock);
+        light=night*(.48+.43*sin(ink.z*80.+time*(1.+ink.y*2.)))*smoothstep(ink.x*17.,ink.x*17.+2.,paintClock);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         gl_PointSize=2.+8.*pow(ink.x,8.);
       }`,
@@ -174,7 +170,7 @@ export async function world(renderer,scene,camera,reduced){
     void main(){
       k=fract(sin(position.x*47.)*729.42);
       vec2 uvBank=vec2(.5+atan(position.x,6.45-position.z)/1.46,(position.y+2.42)/32.);
-      coverage=paintClock<55.?painted(uvBank).x:1.;
+      coverage=paintClock<20.?painted(uvBank).x:1.;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       gl_PointSize=2.+pow(k,3.)*8.;
     }`,
@@ -229,7 +225,7 @@ export async function world(renderer,scene,camera,reduced){
       col+=vec3(.68,.38,.09)*(max(0.,circ)*.65+fire*mirage*(.22+smoothstep(.53,.78,wave)*1.62));
       col+=vec3(.37,.16,.032)*smoothstep(.72,.95,flick)*smoothstep(.45,.85,broad)*exp(-abs(p.x/clip.w-.2)*15.);
       col+=vec3(.55,.3,.08)*smoothstep(.45,.8,luma)*grain;
-      if(paintClock<55.){
+      if(paintClock<20.){
         vec2 dir=vec2(atan(p.x,6.45-p.y),atan(2.55,length(p-vec2(0.,6.45))));
         vec2 stroke=vec2((.5+dir.x/2.8)*160.,dir.y*200.);
         stroke.y+=.23*sin(dir.x*56.+dir.y*29.)+.29*(broad-.5)+.17*grain;
@@ -245,7 +241,7 @@ export async function world(renderer,scene,camera,reduced){
             vec2 q=vec2(offset-i,stroke.y-j);
             float w=pow(max(.0,1.-dot(q,q)*.86),2.);
             int id=${landscape.lakeBase}+int(clamp(i,0.,159.))+160*int(clamp(j,0.,139.));
-            ink+=inkTime(id,clamp(.5+q.x,.0,1.))*w;
+            ink+=inkTime(id,clamp(.5+q.x,.0,1.),q.y*4.)*w;
             total+=w;
           }
         }
@@ -273,11 +269,11 @@ export async function world(renderer,scene,camera,reduced){
       span.value=skySpan(w/h)
     },
     draw(t,brightness,flash,showTime){
-      dome.material.uniforms.age.value=showTime-71
-      landscape.clock.value=showTime;landscape.now.value=t
-      time.value=t;night.value=brightness;fire.value=showTime<55?0:flash
+      dome.material.uniforms.age.value=showTime-37
+      landscape.clock.value=showTime
+      time.value=t;night.value=brightness;fire.value=showTime<20?0:flash
       wind.rotation.z=-t*.032
-      windMat.opacity=brightness*.56*Math.min(1,showTime/54)
+      windMat.opacity=brightness*.56*Math.min(1,showTime/20)
       key.intensity=flash*4.6
       dome.position.copy(camera.position)
       pier.update(t,flash)

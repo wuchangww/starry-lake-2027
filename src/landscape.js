@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {cues,random,clamp,flight} from './show.js'
+import {cues,random,clamp,flight,PAINT_END} from './show.js'
 import {skySpan} from './sky.js'
 
 // Static ID maps store the paint footprint and the distance along its axis.
@@ -18,7 +18,7 @@ export class Landscape {
         const x=view.getUint16(off,true),y=view.getUint16(off+2,true)
         const angle=(view.getUint8(off+4)/255-.5)*Math.PI
         const len=view.getUint8(off+5)
-        this.parts.push({layer,x,y,u:x/w,v:1-y/h,tx:Math.sin(angle)/len,ty:-Math.cos(angle)/len})
+        this.parts.push({layer,x,y,u:x/w,v:1-y/h,dx:Math.sin(angle),dy:-Math.cos(angle),len})
       }
       const pixels=new Uint8Array(w*h*4)
       let p=0
@@ -29,7 +29,11 @@ export class Landscape {
         for(;p<end;p++){
           const x=p%w,y=Math.floor(p/w),idx=((h-1-y)*w+x)*4
           pixels[idx]=id&255;pixels[idx+1]=id>>8
-          pixels[idx+2]=255*clamp(.5+(x-m.x)*m.tx+(y-m.y)*m.ty)
+          const dx=x-m.x,dy=y-m.y
+          pixels[idx+2]=255*clamp(.5+(dx*m.dx+dy*m.dy)/m.len)
+          // Retain the transverse position too. Adjacent bristles in one
+          // footprint start at different times, even within a single dab.
+          pixels[idx+3]=clamp(128+9*(dy*m.dx-dx*m.dy),0,255)
         }
       }
       if(p!==w*h)throw Error('Incomplete brush geometry')
@@ -51,13 +55,10 @@ export class Landscape {
     this.layers=new Float32Array(256*256*2)
     this.table=new T.DataTexture(this.layers,256,256,T.RGFormat,T.FloatType)
     this.clock={value:0}
-    this.now={value:0}
-    this.strikes=new Float32Array(256*256*2)
-    this.arrivals=new T.DataTexture(this.strikes,256,256,T.RGFormat,T.FloatType)
     this.reset(aspect)
   }
   reset(aspect){
-    this.strikes.fill(0);this.arrivals.needsUpdate=true
+    this.touched=false
     if(aspect===this.aspect){
       this.layers.set(this.initial)
       for(let i=1;i<=this.parts.length;i++)this.times[i]=this.layers[2*i]
@@ -74,84 +75,82 @@ export class Landscape {
     })
     this.times.fill(1000)
     this.times[0]=-5;this.layers[0]=this.layers[1]=-5
-    // The last volleys sweep remaining flecks from both shores into the middle.
-    // Pick an individual shell for every mark, never fade an entire layer in.
-    const reach=clamp(aspect*.27,.104,.25)
-    this.reach=reach
+    this.reach=clamp(aspect*.31,.114,.34)
+    const reach=this.reach
     for(let i=0;i<this.parts.length;i++){
       const m=this.parts[i]
-      m.az=m.layer===0?(m.u-.5)*span:m.layer===1?(m.u-.5)*1.46:(m.u-.5)*2.8
+      m.az=(m.u-.5)*[span,1.46,2.8][m.layer]
       m.alt=m.layer===0?(m.v-.095)/1.19:m.layer===1?(m.v*32-4.97)/70:-m.v*.7
-      const phase=rand()
-      let born=1000,closest=Infinity,last=0,ground=1000
+      // A mark has one owner. Bias neighbours along the original tangent,
+      // with feathered joins between adjacent currents, including reflections.
+      let best=Infinity,sign=1,arrival=0,sum=0,weight=0
+      const a=m.az,b=m.alt
+      const bend=.15*Math.sin(37*a+19*b)+.08*Math.cos(62*b-21*a)
       for(const e of events){
-        const dx=(m.az-e.x)/(reach*(e.t<3?.63:1))
-        const dy=m.layer===0?(m.alt-e.y)/.174:m.layer===1?(m.alt-(e.low?.022:e.y*.34))/.124:(m.v-(e.low?.18:.47))/.49
-        const r=dx*dx+dy*dy
-        if(e.t>33){
-          const cost=r*.25+rand()*2.2+Math.abs(e.t-(34+phase*17))*.15
-          if(cost<closest){closest=cost;last=e.t}
-        }
-        if(r>3.8)continue
-        const density=m.layer===0?.185:m.layer===1?.137:.111
-        // First lay thin pigment, then work over the same stroke with the
-        // next local bloom. The second pass is never earlier than the first.
-        const die=rand(),weight=Math.exp(-r*1.08)
-        if(ground===1000&&die<density*3.1*weight){
-          ground=e.t+.06+Math.sqrt(r)*.32+rand()**1.35*1.54
-          continue
-        }
-        if(die<density*weight){
-          born=e.t+.04+Math.sqrt(r)*.34+rand()**1.4*1.75
-          break
-        }
+        if(m.layer!==0&&!e.low&&e.t>6)continue
+        const x=(a-e.x)/reach
+        const y=m.layer===0?(b-e.y)/.163:m.layer===1?(b-(e.low?.031:.086))/.16:(-b-(e.low?.19:.32))/.52
+        const along=m.layer===2?x:x*m.dx-y*m.dy
+        const across=m.layer===2?y:x*m.dy+y*m.dx
+        const r=Math.hypot(along*.87,across*1.12)
+        const cost=r+.62*bend*(x-y)+.14*rand()
+        const w=Math.exp(-cost*(m.layer===1?3.25:4.6))
+        const time=e.t+Math.min(2,r*(.76+.37*rand()))+(m.layer===2?.22:0)
+        sum+=w*time;weight+=w
+        if(cost>=best)continue
+        best=cost
+        sign=along<0?-1:1
+        arrival=time
       }
-      if(born===1000)born=last+.1+rand()*2.74
       const id=i+1
+      // Interpolate the arrival at seams, never apply a second coat.
+      const born=Math.min(PAINT_END-2.12,.06*arrival+.94*sum/weight+rand()**1.5*.68)
       this.times[id]=this.layers[2*id]=born
-      this.layers[2*id+1]=Math.min(ground,born)
+      this.layers[2*id+1]=sign
     }
     this.initial=this.layers.slice()
     this.table.needsUpdate=true
   }
-  illuminate(shell,arrival){
-    const az=Math.atan2(shell.x,6.45-shell.z)
-    const alt=Math.atan2(shell.y-2.55,Math.hypot(shell.x,6.45-shell.z))
-    const rand=random(Math.round(1234+az*10000+alt*5000))
-    const width=this.reach*(.54+.23*shell.scale)
+  needsLight(cue){
+    if(!this.touched)return true
+    // A fingertip can reach a destination before the scheduled launch.
+    // Look at the actual arrival times there, including earlier touches.
+    const x=cue.x*Math.min(this.aspect,.98)*34
+    const az=Math.atan(x/28.45),alt=Math.atan2((.61-cue.y)*34-2.55,Math.hypot(28.45,x))
+    const hit=cue.t+flight(cue)
+    let count=0,lit=0
     for(let i=0;i<this.parts.length;i++){
       const m=this.parts[i]
-      if(m.layer===2||Math.abs(m.az-az)>width*1.5)continue
-      const r=((m.az-az)/width)**2+((m.alt-alt)/.084)**2
-      if(r>2.25)continue
-      const pick=rand()
-      if(pick>.86-.29*r)continue
-      const index=2*(i+1)
-      this.strikes[index]=arrival+rand()*.46+.22*Math.sqrt(r)
-      this.strikes[index+1]=(shell.c[0]>shell.c[2]?1:-1)*(.4+rand()*.6)*Math.exp(-r*1.24)
+      if(m.layer!==0)break
+      if((m.az-az)**2+(m.alt-alt)**2>.035**2)continue
+      count++
+      if(this.times[i+1]<hit-.42)lit++
     }
-    this.arrivals.needsUpdate=true
+    return !count||lit/count<.63
   }
   touch(point,t){
-    if(t>=53)return
+    if(t>=PAINT_END)return
+    this.touched=true
     const x=Math.atan2(point.x,6.45-point.z),y=Math.atan2(point.y-2.55,Math.hypot(point.x,6.45-point.z))
     const rng=random(Math.round(9317*t+321*x))
     for(let i=0;i<this.parts.length;i++){
       if(this.times[i+1]<=t)continue
-      const m=this.parts[i],dx=(m.az-x)/this.reach
+      const m=this.parts[i],dx=(m.az-x)/(.78*this.reach)
       if(Math.abs(dx)>1.7)continue
       const dy=m.layer===0?(m.alt-y)/.16:m.layer===1?(m.alt-.065)/.15:(m.v-.32)/.54
       const r=dx*dx+dy*dy
       if(r>=2.6)continue
-      const id=i+1,pass=rng(),strength=Math.exp(-r*1.2)
-      const time=t+Math.sqrt(r)*.46+rng()*1.25
-      if(pass<.58*strength)this.layers[2*id+1]=Math.min(this.layers[2*id+1],time)
-      if(pass<.25*strength)this.times[id]=this.layers[2*id]=Math.min(this.times[id],time)
+      const id=i+1
+      if(rng()>.94*Math.exp(-r*1.73))continue
+      const time=t+Math.sqrt(r)*.65+rng()*.46
+      if(time>=this.times[id])continue
+      this.times[id]=this.layers[2*id]=time
+      this.layers[2*id+1]=(m.layer===2?dx:dx*m.dx-dy*m.dy)<0?-1:1
     }
     this.table.needsUpdate=true
   }
   uniforms(map){
-    return {paintClock:this.clock,paintTimes:{value:this.table},paintIDs:{value:map},arrivals:{value:this.arrivals},realTime:this.now}
+    return {paintClock:this.clock,paintTimes:{value:this.table},paintIDs:{value:map}}
   }
 }
 
@@ -159,41 +158,32 @@ export const paintShader=`
 uniform float paintClock;
 uniform highp sampler2D paintTimes;
 uniform sampler2D paintIDs;
-uniform highp sampler2D arrivals;
-uniform float realTime;
-vec3 strikeAt(vec2 uv){
-  vec3 p=texture2D(paintIDs,1.-abs(mod(uv,2.)-1.)).rgb;
-  vec2 stamp=texelFetch(arrivals,ivec2(p.xy*255.+.5),0).rg;
-  float t=realTime-stamp.x-.2*p.z;
-  float shine=smoothstep(-.1,.26,t)*(1.-smoothstep(.33,1.66,t));
-  vec3 pigment=stamp.y>0.?vec3(1.,.58,.16):vec3(.17,.64,1.);
-  return pigment*abs(stamp.y)*shine;
-}
-vec3 litInk(vec2 uv){
-  vec2 px=1./vec2(textureSize(paintIDs,0));
-  vec2 a=px*vec2(1.2,.42),b=px*vec2(-.42,1.2);
-  return .36*strikeAt(uv)+.16*(strikeAt(uv+a)+strikeAt(uv-a)+strikeAt(uv+b)+strikeAt(uv-b));
-}
-vec2 inkTime(int id,float along){
+vec2 inkTime(int id,float along,float across){
   vec2 stamp=texelFetch(paintTimes,ivec2(id%256,id/256),0).rg;
-  vec2 a=paintClock-stamp-.32*along;
-  vec2 lay=smoothstep(vec2(0.),vec2(.52),a);
-  vec2 wet=lay*(1.-smoothstep(vec2(.52),vec2(1.48),a));
-  return vec2(dot(lay,vec2(.59,.41)),dot(wet,vec2(.6,.4)));
+  float s=.5+(along-.5)*stamp.y;
+  // Split a measured paint footprint into hairlines. The leading edge
+  // glides along each fibre; the softer pigment settles in behind it.
+  float grain=.5+.5*sin(across*2.46+float(id)*.71+.57*sin(s*4.));
+  float t=paintClock-stamp.x-.38*s-.41*grain-.016*abs(across);
+  float lay=smoothstep(-.07,1.04,t);
+  float wet=smoothstep(-.035,.105,t)*(1.-smoothstep(.12,.62,t));
+  return vec2(lay,wet*(.09+.91*pow(1.-grain,3.)));
 }
 vec2 inkTexel(ivec2 p){
-  vec3 info=texelFetch(paintIDs,p,0).rgb;
+  vec4 info=texelFetch(paintIDs,p,0);
   int id=int(info.x*255.+.5)+int(info.y*255.+.5)*256;
-  return id==0?vec2(smoothstep(27.,52.,paintClock),0.):inkTime(id,info.z);
+  return id==0?vec2(smoothstep(3.,18.,paintClock),0.):inkTime(id,info.z,(info.w*255.-128.)/9.);
 }
 vec2 painted(vec2 uv){
   vec2 sz=vec2(textureSize(paintIDs,0));
   vec2 px=clamp((1.-abs(mod(uv,2.)-1.))*sz-.5,vec2(2.),sz-2.001);
   ivec2 p=ivec2(px);
   vec2 f=fract(px);
-  vec2 edge=.25*(inkTexel(p+ivec2(2,0))+inkTexel(p-ivec2(2,0))
-    +inkTexel(p+ivec2(0,2))+inkTexel(p-ivec2(0,2)));
-  return .42*edge+.58*mix(mix(inkTexel(p),inkTexel(p+ivec2(1,0)),f.x),
+  vec2 ink=mix(mix(inkTexel(p),inkTexel(p+ivec2(1,0)),f.x),
     mix(inkTexel(p+ivec2(0,1)),inkTexel(p+ivec2(1,1)),f.x),f.y);
+  vec4 rim=vec4(inkTexel(p+ivec2(2,1)).x,inkTexel(p-ivec2(2,1)).x,
+    inkTexel(p+ivec2(1,-2)).x,inkTexel(p-ivec2(1,-2)).x);
+  ink.x=.43*ink.x+.1425*dot(rim,vec4(1.));
+  return ink;
 }
 `

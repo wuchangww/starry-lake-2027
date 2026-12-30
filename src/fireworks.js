@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {clamp, ease, random, flight} from './show.js'
+import {traceThreads} from './threads.js'
 import {Brush} from './brush.js'
 import {eyePosition} from './sky.js'
 
@@ -85,6 +86,7 @@ export class Lights{
   reset(){this.shells=[];this.pushes=[];this.flash=0;this.boomed=false;this.lifted=false}
   resize(w,h,height){
 
+    this.aspect=w/h
     this.unit=H*Math.min(.98,w/h)
     this.paint=projectMarks(this.marks,w/h)
     this.sources=this.paint.filter(m=>m.delay<5.2&&m.strength>.43&&Math.abs(m.x)<.55*w/h)
@@ -112,8 +114,8 @@ export class Lights{
     const shell={now,x:origin.x,y:origin.y,z:origin.z,scale:size*5,
       c:hues[palette],duration,offset:-origin.x*.24,
       curve:side*Math.min(origin.y*.13,1.52)*Math.cos((t??now)*1.4)}
+    shell.threads=traceThreads(this.landscape,shell,this.aspect,this.small)
     this.shells.push(shell)
-    this.landscape.illuminate(shell,now+duration)
     return duration
   }
 
@@ -132,12 +134,35 @@ export class Lights{
       this.add(x,y+s*i*.06*scale,z,2.5*scale,c,(1-i/10)*.6)
     }
   }
-  risingLights(now){
-    this.shells=this.shells.filter(s=>now<s.now+s.duration+1.38)
+  drawThreads(shell,t,camera){
+    const depth=camera.position.z-Z
+    for(const {points,delay,duration,seed} of shell.threads){
+      const u=(t-delay)/duration
+      if(u<0||u>1.24)continue
+      const color=seed>.72?cream:shell.c
+      const intensity=(.57+.78*seed)*(.82+.18*Math.sin(31*t+71*seed))
+      for(let j=0;j<8;j++){
+        const p=u-j*.022
+        if(p<=0||p>=1)continue
+        const v=(points.length-1)*(1-(1-p)**1.34)
+        const i=Math.floor(v),f=v-i
+        const a=points[i],b=points[i+1]
+        const x=camera.position.x+depth*mix(a[0],b[0],f)
+        const y=camera.position.y+depth*mix(a[1],b[1],f)
+        const k=intensity*ease(0,.11,p)*(1-ease(.43,1,p))*(1-j/8)**1.8
+        this.add(x,y,Z,j===0?5.1+seed*2:3.45,color,k)
+        if(!j&&seed>.52)this.add(x,y,Z,12,color,k*.11)
+      }
+    }
+  }
+  risingLights(now,camera){
+    this.shells=this.shells.filter(s=>now<s.now+s.duration+2.75)
     for(const s of this.shells){
       const age=now-s.now,t=age-s.duration
       if(age<0)continue
-      const power=ease(0,.11,age)*(1-ease(0,.83,t))
+      if(t>0)this.drawThreads(s,t,camera)
+      if(t>.62)continue
+      const power=ease(0,.11,age)*(1-ease(0,.53,t))
       const tip=pathAt(s,age/s.duration)
       const tail=Math.min(.72,s.duration*.79)
       if(t<tail){
@@ -182,11 +207,11 @@ export class Lights{
     for(let i=0;i<this.count;i++){
       const p=this.oldYear[i],[dx,dy,dz,j,l,h]=this.orbits[i]
       const origin=this.origins[Math.floor((p.k+l)*.25*this.origins.length)]
-      const start=54.35+.95*j+.53*origin.x+.35*p.u
+      const start=20.35+.95*j+.53*origin.x+.35*p.u
       const leave=ease(start,start+.78,t)
       if(!leave)continue
       const q=ease(start+.15,start+2.92+.38*h,t)
-      const collect=ease(60.53+1.29*p.u+.23*l,63.68+1.1*p.u+.12*l,t)
+      const collect=ease(26.53+1.29*p.u+.23*l,29.68+1.1*p.u+.12*l,t)
       const z=Z+dz*(.62+3*(1-q))
       const arc=Math.sin(q*Math.PI)
       const sign=p.k<2?1:-1
@@ -208,7 +233,7 @@ export class Lights{
       this.add(tx,ty,z,3+3*h,c,light)
       if(h>.91)this.add(tx,ty,z,16,c,.35*light)
     }
-    const seed=ease(63.25,64.93,t)
+    const seed=ease(29.25,30.93,t)
     if(seed>0){
       this.glint(0,.33,Z,cream,seed)
       for(let i=0;i<710;i++){
@@ -219,14 +244,14 @@ export class Lights{
     }
   }
   years(t,now,mode,charge,camera){
-    if(t<65){this.gather(t,now,camera);return}
+    if(t<31){this.gather(t,now,camera);return}
     const {x:cx,y:cyEye}=eyePosition(camera,Z)
     const unit=this.unit,N=this.count
     const width=unit*.79,cy=10.36
-    const k=ease(77,83,t)
+    const k=ease(43,49,t)
     const gate=mode==='wish'||mode==='holding'
-    if(gate||t>=65&&t<71){
-      const u=gate?0:(t-65)/6
+    if(gate||t>=31&&t<37){
+      const u=gate?0:(t-31)/6
       const rise=gate?0:1-(1-u)**1.7
       if(!gate)this.lifted=true
       const x=cx*rise,y=mix(.33,cyEye,rise)
@@ -239,12 +264,12 @@ export class Lights{
         this.add(x+Math.sin(th)*r+dx*tail*.12-cx*tail/cyEye,y+Math.abs(dy)*r-tail,
           Z+dz*(1+tail),2.6+a*2.4,gold,(.6+.28*charge-.08*tail)*(1-ease(.91,1,u)))
       }
-      if(!gate)this.paintGlints(t-71,camera)
+      if(!gate)this.paintGlints(t-37,camera)
       this.glint(x,y,Z,cream,1+charge+1.75*ease(.82,1,u))
       return
     }
     this.boomed=true
-    const age=t-71
+    const age=t-37
     if(age<8)this.paintGlints(age,camera)
     if(age<.64)this.glint(cx,cyEye,Z,cream,2.75*(1-ease(0,.64,age)))
     for(let i=0;i<N;i++){
@@ -282,8 +307,8 @@ export class Lights{
     this.brush.reset()
     this.m=0;this.n=0;this.flash*=Math.exp(-dt*3.1)
     this.pushes=this.pushes.filter(p=>now-p.now<1.55)
-    if(show.t>=54.5)this.years(show.t,now,show.mode,show.charge,camera)
-    this.risingLights(now)
+    if(show.t>=20.35)this.years(show.t,now,show.mode,show.charge,camera)
+    this.risingLights(now,camera)
     this.brush.upload()
     for(const [x,y,z,r] of this.motes){
       const a=.5+.5*Math.sin(now*1.75+15*r)
@@ -294,7 +319,7 @@ export class Lights{
     for(const buf of Object.values(this.g.attributes)){
       buf.clearUpdateRanges();buf.addUpdateRange(0,this.n*buf.itemSize);buf.needsUpdate=true
     }
-    const skyLight=ease(68,71.8,show.t)*(1-ease(74.8,81,show.t))
-    return this.flash+.24*skyLight+.19*ease(80,84,show.t)
+    const skyLight=ease(34,37.8,show.t)*(1-ease(40.8,47,show.t))
+    return this.flash+.24*skyLight+.19*ease(46,50,show.t)
   }
 }

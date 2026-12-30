@@ -37,10 +37,10 @@ function resize(){
 function placeCamera(dt){
   const t=show.t, lock=!gesture&&now-lastInput>3.4&&show.mode!=='free'
   if(lock){
-    const f=Math.exp(-dt*(t>51?2.1:.67))
+    const f=Math.exp(-dt*(t>17?2.1:.67))
     yaw*=f;pitch*=f;zoom=1+(zoom-1)*f
   }
-  const lift=ease(65,71,t)*(1-ease(77,84,t))
+  const lift=ease(31,37,t)*(1-ease(43,50,t))
   const drift=reduced?0:.006*Math.sin(now*.21)
   const orbit=clamp(yaw,-.28,.28)
   camera.position.set(-orbit*3.35,2.55+(reduced?0:.013*Math.sin(now*.42)),6.45+.45*lift)
@@ -74,9 +74,10 @@ function clearGesture(){
 function start(){
   const previewYear=show.mode==='idle'&&location.hash==='#2026'
   clearGesture();show.start();lights.reset();lake.landscape.reset(camera.aspect);index=0
-  if(previewYear){show.step(53);index=score.length}
+  if(previewYear){show.step(19);index=score.length}
   lastInput=-100;touchedAt=-100;bar.hidden=false;replay.hidden=true;pausedByPage=false
   $('pause').classList.remove('paused');$('pause').ariaLabel='暂停'
+  sound.clear()
   sound.start(show.t)
 }
 function pause(){
@@ -111,11 +112,12 @@ function fire(x,y,power=0){
   if(!point)return
   point.y=Math.max(point.y,3.5)
   const delay=lights.shoot(now,{point,size:.16+.09*power,palette:Math.floor(Math.random()*5)})
+  sound.launch(delay,x/innerWidth-.5)
   if(show.mode==='show')lake.landscape.touch(point,show.t+delay)
 }
 function releaseWish(){
   if(show.release()){
-    sound.start(show.t);lastInput=-100
+    sound.start(show.t);sound.launch(6,0,true);lastInput=-100
     lake.ripple(new T.Vector3(0,0,-22),now)
   }
 }
@@ -174,6 +176,9 @@ canvas.addEventListener('pointerup',e=>{
   clearGesture()
 })
 canvas.addEventListener('pointercancel',clearGesture)
+canvas.addEventListener('lostpointercapture',e=>{
+  if(pointers.has(e.pointerId))clearGesture()
+})
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 canvas.addEventListener('wheel',e=>{
   e.preventDefault()
@@ -215,13 +220,18 @@ function frame(stamp){
   if(show.mode==='free'&&prev!=='free')freeAt=now
   if(show.mode==='wish'&&prev==='show')clearGesture()
   if(show.mode==='show'){
-    while(index<score.length&&score[index].t<=show.t)lights.shoot(now,score[index++])
+    while(index<score.length&&score[index].t<=show.t){
+      const cue=score[index++],late=show.t-cue.t
+      if(!lake.landscape.needsLight(cue))continue
+      const duration=lights.shoot(now-late,cue)
+      sound.launch(duration-late,cue.x)
+    }
   }
 
   sound.sync(show,now)
   placeCamera(dt)
-  const night=1-.94*ease(54.6,58.9,show.t)+.41*ease(79,89,show.t)
-    +.38*ease(65,70.5,show.t)*(1-ease(72,81,show.t))
+  const night=1-.94*ease(20.6,24.9,show.t)+.41*ease(45,55,show.t)
+    +.38*ease(31,36.5,show.t)*(1-ease(38,47,show.t))
   const flash=lights.update(now,dt,show,camera)
   lastBrightness=night
   lastFlash=flash*(reduced?.4:1)
@@ -235,7 +245,7 @@ async function init(){
   lake=await world(renderer,scene,camera,reduced)
   lights=new Lights(scene,lake.landscape,mobile,lake.marks)
   resize();window.addEventListener('resize',resize)
-  if(location.hash==='#2026')show.t=53
+  if(location.hash==='#2026')show.t=19
   if(location.hash==='#wish'){
     show.start();show.step(GATE);bar.hidden=false
   }
@@ -248,7 +258,7 @@ async function init(){
       recent(t){for(const cue of score)if(cue.t<=t&&t-cue.t<5.6)lights.shoot(now+cue.t-t,cue)},
       seek(t){
       lights.reset();index=score.findIndex(q=>q.t>=t);if(index<0)index=score.length
-      show.t=t;show.mode=t>=90?'free':t>65?'finale':t===65?'wish':'show'
+      show.t=t;show.mode=t>=56?'free':t>GATE?'finale':t===GATE?'wish':'show'
       if(show.mode==='free')freeAt=now
       if(!sound.music.paused)sound.music.currentTime=t
     }}

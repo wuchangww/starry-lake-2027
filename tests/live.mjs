@@ -24,9 +24,9 @@ try{
   await page.waitForTimeout(1170)
   await page.screenshot({path:'test-results/fan.png'})
   if(process.env.FULL){
-    await page.waitForTimeout(15200)
+    await page.waitForTimeout(8430)
     await page.screenshot({path:'test-results/halfpaint.png'})
-    await page.waitForTimeout(36000)
+    await page.waitForTimeout(9300)
     await page.screenshot({path:'test-results/painted.png'})
     await page.getByText('长按许愿',{exact:true}).waitFor({timeout:110000})
     await page.waitForTimeout(1200)

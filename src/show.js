@@ -1,4 +1,4 @@
-export const GATE=65, END=90
+export const PAINT_END=20, GATE=PAINT_END+11, END=GATE+25
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 export function ease(a,b,t){const x=clamp((t-a)/(b-a));return x*x*(3-2*x)}
 export function random(seed){
@@ -31,25 +31,16 @@ export class Show {
 export function flight({y,t}){
   return .7+(.58-y)*1.05+.085*Math.sin(t*4.17)
 }
+// From the two shores up the sky, with one launch per destination.
 export function cues(){
-  const list=[], add=(t,x,y,size,palette)=>list.push({t,x,y,size,palette})
-  // Normalised composition coordinates. The simulation itself runs in world space.
-  add(.2,-.285,.446,.19,0)
-  add(1.95,.352,.455,.2,0)
-  for(let j=-2;j<=2;j++)add(3.9+j*.32,j*.146,.35+.064*Math.abs(j),.195,j===0?2:0)
-  for(let i=0;i<7;i++)add(5.5+i*1.24,(i%2?1:-1)*(.2-i*.019),.34-i*.016,.1+i*.015,i%3+1)
-  for(let i=0;i<3;i++){
-    for(const sign of [-1,1]){
-      add(15+i*3.9,sign*.24,.38,.18,3)
-      add(15.5+i*3.9,sign*.15,.22,.195,i%2?2:1)
-    }
-    add(16.4+i*3.9,0,.119,.23,4)
-  }
-  for(let i=0;i<5;i++)add(28+i*.49,(i-2)*.16,.43,.215,0)
-  add(30.7,-.138,.138,.24,2)
-  for(let i=0;i<14;i++)add(34+i*.72,Math.sin(i*1.13)*.34,.25+Math.sin(i*2.22)*.14,.16+i*.003,i%5)
-  for(let i=0;i<3;i++){
-    for(let j=-2;j<=2;j++)add(44+i*2.6+Math.abs(j)*.18,j*.164,.34-i*.116+Math.abs(j)*.048,.23-Math.abs(j)*.02,i===2?0:(i+j+5)%5)
-  }
-  return list.sort((a,b)=>a.t-b.t)
+  return [
+    [.2,-.285,.428,0],
+    [2.25,.338,.435,0],
+    [4.12,.01,.366,3],
+    [6.1,-.342,.276,2],
+    [8.35,.32,.242,0],
+    [10.2,.145,.091,3],
+    [12.42,-.29,.083,0],
+    [14.55,-.112,.165,2]
+  ].map(([t,x,y,palette])=>({t,x,y,size:.179,palette}))
 }
