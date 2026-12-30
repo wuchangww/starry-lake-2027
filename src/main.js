@@ -18,7 +18,7 @@ const camera=new T.PerspectiveCamera(62,1,.065,325)
 camera.rotation.order='YXZ'
 const ray=new T.Raycaster(),skyPlane=new T.Plane(new T.Vector3(0,0,1),22),surface=new T.Plane(new T.Vector3(0,1,0),0)
 const pointers=new Map()
-let gesture=null, yaw=0, pitch=0, zoom=1, lastInput=-100, touchedAt=-100, lastRipple=-10
+let gesture=null, yaw=0, pitch=0, zoom=1, lastInput=-100, touchedAt=-100
 const quality=new Quality(mobile)
 let pausedByPage=false, lastBrightness=1,lastFlash=0
 function resize(){
@@ -63,8 +63,7 @@ function ripple(x,y){
   const p=position(x,y,surface)
   if(p&&p.z>-59&&p.z<3.5){
     lake.ripple(p,now)
-    if(now-lastRipple>.3)sound.splash()
-    lastRipple=now
+
     return true
   }
   return false
@@ -73,10 +72,12 @@ function clearGesture(){
   show.cancel();pointers.clear();gesture=null
 }
 function start(){
+  const previewYear=show.mode==='idle'&&location.hash==='#2026'
   clearGesture();show.start();lights.reset();lake.landscape.reset(camera.aspect);index=0
+  if(previewYear){show.step(53);index=score.length}
   lastInput=-100;touchedAt=-100;bar.hidden=false;replay.hidden=true;pausedByPage=false
   $('pause').classList.remove('paused');$('pause').ariaLabel='暂停'
-  sound.start()
+  sound.start(show.t)
 }
 function pause(){
   if(show.mode==='idle')return
@@ -109,9 +110,8 @@ function fire(x,y,power=0){
   const point=position(x,y)
   if(!point)return
   point.y=Math.max(point.y,3.5)
-  lights.shoot(now,{point,size:.1+.1*power,palette:Math.floor(Math.random()*5),
-    kind:power>.68?'willow':'peony'})
-  if(show.mode==='show')lake.landscape.touch(point,show.t+.46)
+  const delay=lights.shoot(now,{point,size:.16+.09*power,palette:Math.floor(Math.random()*5)})
+  if(show.mode==='show')lake.landscape.touch(point,show.t+delay)
 }
 function releaseWish(){
   if(show.release()){
@@ -220,7 +220,7 @@ function frame(stamp){
 
   sound.sync(show,now)
   placeCamera(dt)
-  const night=1-.58*ease(54,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
+  const night=1-.94*ease(54.6,58.9,show.t)+.41*ease(79,89,show.t)
     +.38*ease(65,70.5,show.t)*(1-ease(72,81,show.t))
   const flash=lights.update(now,dt,show,camera)
   lastBrightness=night
@@ -233,8 +233,9 @@ async function init(){
   renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
   canvas.addEventListener('webglcontextrestored',()=>{quality.reset();resize()})
   lake=await world(renderer,scene,camera,reduced)
-  lights=new Lights(scene,sound,mobile,lake.marks)
+  lights=new Lights(scene,lake.landscape,mobile,lake.marks)
   resize();window.addEventListener('resize',resize)
+  if(location.hash==='#2026')show.t=53
   if(location.hash==='#wish'){
     show.start();show.step(GATE);bar.hidden=false
   }
@@ -242,7 +243,7 @@ async function init(){
   prior=performance.now()
   renderer.setAnimationLoop(frame)
   if(import.meta.env.DEV){
-    window.preview={show,lights,camera,renderer,quality,landscape:lake.landscape,
+    window.preview={show,lights,camera,renderer,quality,sound,landscape:lake.landscape,
       paint(){frame(prior);frame(prior);frame(prior)},
       recent(t){for(const cue of score)if(cue.t<=t&&t-cue.t<5.6)lights.shoot(now+cue.t-t,cue)},
       seek(t){

@@ -78,6 +78,21 @@ try{
   assert.equal(await mode(),'show')
   await page.setViewportSize({width:1120,height:650})
   await page.waitForFunction(()=>window.preview.camera.aspect>1.7)
+  await page.goto(server.resolvedUrls.local[0]+'?preview=1#2026')
+  await page.waitForFunction(()=>window.preview)
+  assert.equal(await mode(),'idle')
+  await page.touchscreen.tap(400,400)
+  await page.waitForFunction(()=>window.preview.show.t>54.6)
+  const transfer=await page.evaluate(()=>{
+    const {show,lights,sound}=window.preview
+    return [show.mode,lights.shells.length,sound.music.paused,sound.ctx.state]
+  })
+  assert.deepEqual(transfer,['show',0,false,'running'])
+  await seek(59)
+  await page.waitForFunction(()=>window.preview.lights.n>4500)
+  await seek(64.95)
+  await page.waitForFunction(()=>window.preview.show.mode==='wish')
+  await page.waitForFunction(()=>window.preview.sound.music.paused)
   await page.goto(server.resolvedUrls.local[0]+'?preview=1#wish')
   await page.waitForFunction(()=>window.preview)
   assert.equal(await mode(),'wish')

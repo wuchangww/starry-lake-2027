@@ -5,7 +5,7 @@ import {Landscape} from '../src/landscape.js'
 
 const data=readFileSync(new URL('../public/landscape.bin',import.meta.url))
 const canvas=new Landscape(data.buffer.slice(data.byteOffset,data.byteOffset+data.length))
-test('first fan adds separated dabs to all three layers on the left only',()=>{
+test('first rising light adds separated dabs to all three layers on the left only',()=>{
   const count=[0,0,0]
   canvas.parts.forEach((m,i)=>{
     if(canvas.layers[2*i+3]>=1.82)return

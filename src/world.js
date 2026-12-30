@@ -63,6 +63,8 @@ export async function world(renderer,scene,camera,reduced){
       vec3 base=vec3(.004,.009,.034);
       col=mix(base,col*vec3(.79,.86,.96),night);
       col+=vec3(.061,.047,.09)*exp(-max(0.,n.y)*13.);
+      if(paintClock>=90.)
+        col+=litInk(sampleUV)*(.21+sqrt(paint)*.79);
       if(age> -5.7 && age<10. && sampleUV.y>.32 && sampleUV.y<.975){
         float envelope=smoothstep(-5.7,-3.3,age)*(1.-smoothstep(7.7,10.,age));
         vec3 relief=.19+sqrt(paint)*vec3(.96,1.22,1.49);
@@ -74,6 +76,7 @@ export async function world(renderer,scene,camera,reduced){
         vec2 ink=painted(sampleUV);
         vec3 under=base*.67+col*vec3(.074,.095,.152);
         col=mix(under,col,ink.x)+ink.y*(paint*.36+vec3(.012,.032,.061));
+        col+=litInk(sampleUV)*(.145+.59*sqrt(paint));
       }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
@@ -105,6 +108,7 @@ export async function world(renderer,scene,camera,reduced){
           vec2 ink=painted(tex);
           vec3 under=vec3(.001,.002,.008)+min(col,vec3(.068))*.055;
           col=mix(under,col,ink.x)+ink.y*(col*.89+vec3(.011,.018,.033));
+          col+=litInk(tex)*(.084+.65*sqrt(paint.rgb));
         }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
@@ -270,7 +274,7 @@ export async function world(renderer,scene,camera,reduced){
     },
     draw(t,brightness,flash,showTime){
       dome.material.uniforms.age.value=showTime-71
-      landscape.clock.value=showTime
+      landscape.clock.value=showTime;landscape.now.value=t
       time.value=t;night.value=brightness;fire.value=showTime<55?0:flash
       wind.rotation.z=-t*.032
       windMat.opacity=brightness*.56*Math.min(1,showTime/54)

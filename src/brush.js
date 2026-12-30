@@ -4,7 +4,7 @@ import * as T from 'three'
 // shells, including in the lake reflection. Width is measured in world units.
 export class Brush{
   constructor(scene,small){
-    const capacity=small?22000:32000
+    const capacity=small?1024:2048
     const g=this.geometry=new T.BufferGeometry()
     const data=this.data=new T.InterleavedBuffer(new Float32Array(capacity*16),8)
     data.setUsage(T.DynamicDrawUsage)

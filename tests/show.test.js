@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Show,cues,GATE,END} from '../src/show.js'
+import {Show,cues,GATE,END,flight} from '../src/show.js'
+import {pathAt} from '../src/fireworks.js'
 
 
 test('intro does not autoplay and wish intermission is unbounded',()=>{
@@ -24,5 +25,18 @@ test('show cues are sorted and leave room for the year sequence',()=>{
   const seq=cues()
   assert.ok(seq.length>=55)
   for(let i=1;i<seq.length;i++)assert.ok(seq[i].t>=seq[i-1].t&&seq[i].t<51)
-  assert.deepEqual(new Set(seq.map(s=>s.kind)),new Set(['fan','peony','willow','ring','heart']))
+  assert.ok(seq.every(c=>flight(c)>0&&c.t+flight(c)+1.7<54.5))
+})
+test('each light rises to its paint target without overshoot or descent',()=>{
+  for(const c of cues()){
+    const s={x:c.x*16,y:(.61-c.y)*34,z:-22,offset:.45,curve:-1.2}
+    let last=0
+    for(let i=0;i<=120;i++){
+      const {y}=pathAt(s,i/100)
+      assert.ok(y>=last)
+      last=y
+    }
+    assert.ok(Math.abs(last-s.y)<.001)
+    assert.ok(Math.abs(pathAt(s,1).x-s.x)<.001)
+  }
 })

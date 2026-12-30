@@ -1,8 +1,8 @@
 # 星夜花火 · 2027
 
-[打开湖边夜景](https://wuchangww.github.io/starry-lake-2027/) · [从许愿开始看压轴](https://wuchangww.github.io/starry-lake-2027/#wish)
+[打开湖边夜景](https://wuchangww.github.io/starry-lake-2027/) · [从星光汇成 2026 开始](https://wuchangww.github.io/starry-lake-2027/#2026) · [从许愿开始看压轴](https://wuchangww.github.io/starry-lake-2027/#wish)
 
-轻触湖面，和小黑猫一起看第一朵烟花画出左岸。每朵花火都为附近的天空、远山和水面添几笔。等整幅夜景画完，2026 最后一粒光落进湖里，按住屏幕许个愿，再松手。
+轻触湖面，和小黑猫一起看第一束光画出左岸。花火从水边升起，融进星空和远山的笔触。等画里的光汇成 2026，再沿四条弧线收成湖心的一颗星，按住屏幕许个愿，再松手。
 
 <p>
   <img width="31%" alt="栈道上的灯与猫" src="art/opening.png">
@@ -29,10 +29,10 @@
 
 ```mermaid
 flowchart TD
-  A[静谧星夜] -->|轻触| B[0–15 秒 湖上金扇和群花]
-  B --> C[15–34 秒 冠菊与心形]
-  C --> D[34–54 秒 层层花火画完夜景]
-  D --> E[54–65 秒 2026 聚拢再落入湖心]
+  A[静谧星夜] -->|轻触| B[0–15 秒 微光升起，点亮两岸]
+  B --> C[15–34 秒 一束束光融进画里]
+  C --> D[34–54 秒 笔触画完夜景]
+  D --> E[54–65 秒 月光和星光汇成 2026，再收成一颗星]
   E --> F[静候许愿 · 演出计时暂停]
   F -->|短触或取消| F
   F -->|长按再松手| G[65–71 秒 金光升空]
@@ -73,6 +73,6 @@ node tests/wish.mjs
 
 ## 作品来源与许可
 
-项目代码及本项目可授权的原创资源采用 [MIT](LICENSE)。天空和远山纹理由 OpenAI 图像工具为项目生成，原始 PNG 放在 art，网页使用 WebP。原创器乐配乐由 OpenAI Sound 生成，网页使用 MP3，湖水、风与烟花音效使用 Web Audio 实时合成。
+项目代码及本项目可授权的原创资源采用 [MIT](LICENSE)。天空和远山纹理由 OpenAI 图像工具为项目生成，原始 PNG 放在 art，网页使用 WebP。原创器乐配乐由 OpenAI Sound 生成，网页使用 MP3。轻柔的湖水底声使用 Web Audio 实时合成。
 
 中文提示使用 Ma Shan Zheng 字体子集，遵循 [SIL OFL 1.1](public/OFL.txt)。Three.js 遵循 [MIT](public/THREE-LICENSE.txt)。第三方组件各自保留原许可。
