@@ -1,0 +1,22 @@
+@font-face{font-family:Lake;src:url(/ink.woff2) format('woff2');font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{margin:0;background:#081330;color:#ffebbd;overflow:hidden;font-family:Lake,KaiTi,serif}
+main,canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;overflow:hidden}
+canvas{outline:none;display:block}
+main:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 43%,transparent 44%,rgba(2,5,25,.25) 100%);z-index:1}
+button{font:inherit;color:inherit;border:0;background:transparent;cursor:pointer;touch-action:manipulation;min-width:44px;height:48px;padding:7px;filter:drop-shadow(0 1px 3px #06132c)}
+button:focus-visible{outline:1px solid #ffdea1}
+[hidden],#cross,#play,.muted #waves,.paused #bars{display:none!important}
+.muted #cross,.paused #play{display:block!important}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#bars{stroke-width:3}
+#bar{position:absolute;display:flex;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:4;opacity:.82}
+#prompt,#replay{position:absolute;z-index:3;left:50%;transform:translateX(-50%);font-size:clamp(20px,3.2vh,32px);letter-spacing:.16em;text-indent:.16em;white-space:nowrap;text-shadow:0 2px 5px #040b20,0 0 16px #071638,0 0 5px #411f0a}
+#prompt{top:61%;text-align:center;pointer-events:none;transition:opacity .65s}
+#hint{display:block;line-height:1.45;font-size:.82em}
+#stroke{position:relative;margin:9px auto 0;width:72px;height:1px;background:linear-gradient(90deg,transparent,#eec785,transparent)}
+#stroke i{position:absolute;inset:-4px auto auto calc(50% - 4px);width:9px;height:9px;transform:rotate(45deg);background:#ffe7a7;box-shadow:0 0 12px 2px #ffba4c;animation:pulse 2s infinite ease-in-out}
+@keyframes pulse{50%{opacity:.5;transform:rotate(45deg) scale(.55)}}
+#replay{bottom:calc(15px + env(safe-area-inset-bottom));font-size:20px}
+#fallback{position:absolute;inset:0;z-index:6;display:grid;place-content:center;text-align:center;padding:25px;background:#081330;font:17px/1.8 serif}
+@media (prefers-reduced-motion:reduce){#stroke i{animation:none}}

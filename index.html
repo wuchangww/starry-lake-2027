@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#081330">
+  <title>星夜花火 · 2027</title>
+  <meta name="description" content="指尖落在湖上，一起放一场新年的烟花。">
+  <link rel="preload" as="font" type="font/woff2" href="./ink.woff2" crossorigin>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main id="stage" aria-label="星夜花火 · 2027">
+    <canvas id="lake" tabindex="0" aria-label="轻触开始，点击放烟花，拖动转向，长按后移动绘制星轨，按住空格可许愿"></canvas>
+    <div id="prompt" aria-live="polite"><span id="hint">星夜花火</span><div id="stroke"><i></i></div></div>
+    <div id="bar" hidden>
+      <button id="sound" aria-label="关闭声音"><svg viewBox="0 0 32 32"><path d="M4 13L9 13L15 7L15 25L9 19L4 19Z"/><path id="waves" d="M19 11Q24 16 19 21M23 7Q32 16 23 25"/><path id="cross" d="M20 13L27 20 M27 13L20 20"/></svg></button>
+      <button id="pause" aria-label="暂停"><svg viewBox="0 0 32 32"><path id="bars" d="M11 8V24M21 8V24"/><path id="play" d="M10 7L24 16L10 25Z"/></svg></button>
+    </div>
+    <button id="replay" hidden>再看一次</button>
+    <div id="fallback" hidden><p>这里需要支持 WebGL 2 的浏览器。请在新版浏览器中打开。</p><button onclick="location.reload()">重新加载</button></div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
