@@ -29,11 +29,25 @@ try{
   await page.waitForFunction(()=>window.preview.camera.aspect<.5)
   assert.equal(await page.evaluate(()=>window.preview.show.t),t)
   await page.locator('#pause').tap()
-  const original=await page.evaluate(()=>Array.from(window.preview.landscape.times))
+  await seek(4.6)
+  await page.waitForFunction(()=>window.preview.show.t>4.65)
+  assert.equal(await page.locator('#hint').textContent(),'')
+  await page.evaluate(()=>{
+    const {lights,landscape}=window.preview
+    window.initialTiming=landscape.layers.slice()
+    window.manualLaunches=0
+    const shoot=lights.shoot.bind(lights)
+    lights.shoot=(time,cue)=>{
+      if(cue.point)window.manualLaunches++
+      return shoot(time,cue)
+    }
+  })
   await page.touchscreen.tap(105,125)
-  const advanced=await page.evaluate(before=>window.preview.landscape.times.filter((t,i)=>t<before[i]).length,original)
-  assert.ok(advanced>0&&advanced<original.length*.1)
-  assert.ok(await page.evaluate(()=>window.preview.lights.shells.some(s=>s.x<0)))
+  await page.locator('#lake').focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(()=>window.manualLaunches),0)
+  assert.ok(await page.evaluate(()=>window.preview.landscape.layers.every((v,i)=>v===window.initialTiming[i])))
   await page.mouse.move(194,240);await page.mouse.down()
   await page.mouse.move(259,193,{steps:3});await page.mouse.up()
   await page.waitForTimeout(200)
@@ -80,6 +94,8 @@ try{
   await touch('touchMove',85,195)
   await touch('touchCancel')
   assert.equal(await page.evaluate(()=>window.preview.lights.shells.length),0)
+  await page.touchscreen.tap(105,125)
+  assert.equal(await page.evaluate(()=>window.manualLaunches),1)
   await page.locator('#replay').tap()
   assert.equal(await mode(),'show')
   await page.setViewportSize({width:1120,height:650})
@@ -110,5 +126,5 @@ try{
   await page.waitForFunction(()=>window.preview.sound.music.currentTime>=65)
   assert.equal(await page.evaluate(()=>window.preview.sound.shots.size),1)
   assert.deepEqual(errors,[])
-  console.log('OK · start, sound, pause, launch, local paint, drag, wish, release, finale, scatter, cancel, replay, landscape')
+  console.log('OK · start, sound, pause, automatic opening, free play, drag, wish, release, finale, scatter, cancel, replay, landscape')
 }finally{await browser.close();await server.close()}

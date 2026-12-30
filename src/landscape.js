@@ -51,20 +51,13 @@ export class Landscape {
       this.parts.push({layer:2,u:(x+.5)/160,v:(y+.5)/140})
     }
     if(this.parts.length>=65536)throw Error('Too many brush IDs')
-    this.times=new Float32Array(256*256)
     this.layers=new Float32Array(256*256*2)
     this.table=new T.DataTexture(this.layers,256,256,T.RGFormat,T.FloatType)
     this.clock={value:0}
     this.reset(aspect)
   }
   reset(aspect){
-    this.touched=false
-    if(aspect===this.aspect){
-      this.layers.set(this.initial)
-      for(let i=1;i<=this.parts.length;i++)this.times[i]=this.layers[2*i]
-      this.table.needsUpdate=true
-      return
-    }
+    if(aspect===this.aspect)return
     this.aspect=aspect
     const width=Math.min(aspect,.98)*34,span=skySpan(aspect)
     const rand=random(1629)
@@ -73,10 +66,8 @@ export class Landscape {
       return {t:c.t+flight(c),x:Math.atan(x/28.45),low:c.y>.4,
         y:Math.atan2((.61-c.y)*34-2.55,Math.hypot(28.45,x))}
     })
-    this.times.fill(1000)
-    this.times[0]=-5;this.layers[0]=this.layers[1]=-5
-    this.reach=clamp(aspect*.31,.114,.34)
-    const reach=this.reach
+    this.layers[0]=this.layers[1]=-5
+    const reach=clamp(aspect*.31,.114,.34)
     for(let i=0;i<this.parts.length;i++){
       const m=this.parts[i]
       m.az=(m.u-.5)*[span,1.46,2.8][m.layer]
@@ -105,47 +96,8 @@ export class Landscape {
       const id=i+1
       // Interpolate the arrival at seams, never apply a second coat.
       const born=Math.min(PAINT_END-2.12,.06*arrival+.94*sum/weight+rand()**1.5*.68)
-      this.times[id]=this.layers[2*id]=born
+      this.layers[2*id]=born
       this.layers[2*id+1]=sign
-    }
-    this.initial=this.layers.slice()
-    this.table.needsUpdate=true
-  }
-  needsLight(cue){
-    if(!this.touched)return true
-    // A fingertip can reach a destination before the scheduled launch.
-    // Look at the actual arrival times there, including earlier touches.
-    const x=cue.x*Math.min(this.aspect,.98)*34
-    const az=Math.atan(x/28.45),alt=Math.atan2((.61-cue.y)*34-2.55,Math.hypot(28.45,x))
-    const hit=cue.t+flight(cue)
-    let count=0,lit=0
-    for(let i=0;i<this.parts.length;i++){
-      const m=this.parts[i]
-      if(m.layer!==0)break
-      if((m.az-az)**2+(m.alt-alt)**2>.035**2)continue
-      count++
-      if(this.times[i+1]<hit-.42)lit++
-    }
-    return !count||lit/count<.63
-  }
-  touch(point,t){
-    if(t>=PAINT_END)return
-    this.touched=true
-    const x=Math.atan2(point.x,6.45-point.z),y=Math.atan2(point.y-2.55,Math.hypot(point.x,6.45-point.z))
-    const rng=random(Math.round(9317*t+321*x))
-    for(let i=0;i<this.parts.length;i++){
-      if(this.times[i+1]<=t)continue
-      const m=this.parts[i],dx=(m.az-x)/(.78*this.reach)
-      if(Math.abs(dx)>1.7)continue
-      const dy=m.layer===0?(m.alt-y)/.16:m.layer===1?(m.alt-.065)/.15:(m.v-.32)/.54
-      const r=dx*dx+dy*dy
-      if(r>=2.6)continue
-      const id=i+1
-      if(rng()>.94*Math.exp(-r*1.73))continue
-      const time=t+Math.sqrt(r)*.65+rng()*.46
-      if(time>=this.times[id])continue
-      this.times[id]=this.layers[2*id]=time
-      this.layers[2*id+1]=(m.layer===2?dx:dx*m.dx-dy*m.dy)<0?-1:1
     }
     this.table.needsUpdate=true
   }

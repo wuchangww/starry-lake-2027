@@ -26,7 +26,8 @@ try{
   await page.locator('#replay').waitFor({timeout:25000})
   await page.locator('#replay').tap()
   await page.locator('#replay').waitFor({state:'hidden'})
-  await page.getByText('轻触天空，放一朵花火',{exact:true}).waitFor({timeout:12000})
+  await page.waitForTimeout(5200)
+  assert.equal(await page.locator('#hint').textContent(),'')
   assert.deepEqual(errors,[])
   console.log('Wish link, brush finale, full replay passed')
 }finally{await browser.close();await server?.close()}

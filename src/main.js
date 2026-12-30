@@ -100,20 +100,19 @@ function ui(){
   else if(show.mode==='idle')text='轻触湖面，开启新年'
   else if(show.mode==='wish')text='长按许愿'
   else if(show.mode==='holding')text=show.charge>.28?'松手绽放':'长按许愿'
-  else if(show.mode==='show'&&show.t>4&&show.t<8&&touchedAt<0)text='轻触天空，放一朵花火'
   else if(show.mode==='free'&&now-freeAt<5&&touchedAt<freeAt)text='轻触天空，放一朵花火'
   prompt.style.opacity=text?'1':'0'
-  if(text&&text!==hint.textContent)hint.textContent=text
+  if(text!==hint.textContent)hint.textContent=text
   prompt.style.top=show.mode==='idle'?'60.5%':show.mode==='wish'||show.mode==='holding'?'42%':'58%'
   replay.hidden=show.mode!=='free'
 }
 function fire(x,y,power=0){
+  if(show.mode!=='free')return
   const point=position(x,y)
   if(!point)return
   point.y=Math.max(point.y,3.5)
   const delay=lights.shoot(now,{point,size:.16+.09*power,palette:Math.floor(Math.random()*5)})
   sound.launch(delay,x/innerWidth-.5)
-  if(show.mode==='show')lake.landscape.touch(point,show.t+delay)
 }
 function releaseWish(){
   if(show.release()){
@@ -222,7 +221,6 @@ function frame(stamp){
   if(show.mode==='show'){
     while(index<score.length&&score[index].t<=show.t){
       const cue=score[index++],late=show.t-cue.t
-      if(!lake.landscape.needsLight(cue))continue
       const duration=lights.shoot(now-late,cue)
       sound.launch(duration-late,cue.x)
     }

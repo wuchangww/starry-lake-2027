@@ -11,21 +11,11 @@ const canvas=new Landscape(data.buffer.slice(data.byteOffset,data.byteOffset+dat
 test('first rising light adds separated dabs to all three layers on the left only',()=>{
   const count=[0,0,0]
   canvas.parts.forEach((m,i)=>{
-    if(canvas.times[i+1]>=1.82)return
+    if(canvas.layers[2*(i+1)]>=1.82)return
     count[m.layer]++
     assert.ok(m.az<0)
   })
   assert.ok(count.every(n=>n>10))
-})
-test('manual paint takes the place of a later launch at the same destination',()=>{
-  canvas.reset(.46)
-  const cue=cues()[4]
-  assert.ok(canvas.needsLight(cue))
-  canvas.touch({x:cue.x*.46*34,y:(.61-cue.y)*34,z:-22},1.5)
-  assert.equal(canvas.needsLight(cue),false)
-  assert.ok(canvas.needsLight(cues()[3]))
-  canvas.reset(.46)
-  assert.ok(canvas.needsLight(cue))
 })
 test('each dab has one directional pass that finishes before the year appears',()=>{
   for(const aspect of [.4,.46,1,2.15]){
@@ -62,20 +52,10 @@ test('each arrival traces two-sided threads with continuous turns in the painted
     assert.ok(threads.some(p=>p.points.at(-1)[0]>p.points[0][0]))
   }
 })
-test('extra taps advance only local paint and replay restores the initial timing',()=>{
+test('replay keeps the same automatic timing after a viewport change',()=>{
   canvas.reset(.46)
   const init=canvas.layers.slice()
-  canvas.touch({x:-6,y:5,z:-22},3)
-  let advanced=0
-  canvas.parts.forEach((m,i)=>{
-    const offset=i*2+2
-    assert.ok(canvas.layers[offset]<=init[offset])
-    if(canvas.layers[offset]!==init[offset]){
-      assert.ok(m.az<0)
-      advanced++
-    }
-  })
-  assert.ok(advanced>15)
+  canvas.reset(1.82)
   canvas.reset(.46)
   assert.deepEqual(canvas.layers,init)
 })
