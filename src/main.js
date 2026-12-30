@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {Show, cues, clamp, ease, heartPath} from './show.js'
+import {Show, cues, clamp, ease} from './show.js'
+import {HOLD_SECONDS, appendPoint, bounds, heartPath} from './gesture.js'
 import {world} from './world.js'
 import {Lights} from './fireworks.js'
 import {LakeAudio} from './audio.js'
@@ -32,7 +33,7 @@ function resize(){
   }
 }
 function placeCamera(dt){
-  const t=show.t, lock=now-lastInput>3.4&&show.mode!=='free'
+  const t=show.t, lock=!gesture&&now-lastInput>3.4&&show.mode!=='free'
   if(lock){
     const f=Math.exp(-dt*(t>51?2.1:.67))
     yaw*=f;pitch*=f;zoom=1+(zoom-1)*f
@@ -94,17 +95,19 @@ function ui(){
   else if(show.mode==='wish')text='长按许愿'
   else if(show.mode==='holding')text=show.charge>.28?'松手绽放':'长按许愿'
   else if(show.mode==='show'&&show.t>4&&show.t<8&&touchedAt<0)text='轻触天空，放一朵花火'
-  else if(show.mode==='free'&&now-freeAt<4)text='长按画星，轻触放花火'
+  else if(show.mode==='free'&&now-freeAt<6&&touchedAt<freeAt&&gesture?.kind!=='draw')text='长按画心，轻触放花火'
   prompt.style.opacity=text?'1':'0'
   if(text&&text!==hint.textContent)hint.textContent=text
   prompt.style.top=show.mode==='idle'?'60.5%':show.mode==='wish'||show.mode==='holding'?'42%':'58%'
   replay.hidden=show.mode!=='free'
 }
 function fire(x,y,power=0,heart=false){
-  const point=position(x,y)
+  // Keep both lobes on screen, even when drawing on water or zoomed in.
+  const inset=Math.min(innerWidth,innerHeight)*.273
+  const point=heart?position(clamp(x,inset,innerWidth-inset),clamp(y,inset,innerHeight-inset)):position(x,y)
   if(!point)return
-  point.y=Math.max(point.y,3.5)
-  lights.shoot(now,{point,size:heart?.23:.1+.1*power,palette:heart?1:Math.floor(Math.random()*5),
+  point.y=Math.max(point.y,heart?Math.min(9,lights.unit*.3/camera.zoom+1.8):3.5)
+  lights.shoot(now,{point,size:heart?.17/camera.zoom:.1+.1*power,palette:heart?1:Math.floor(Math.random()*5),
     kind:heart?'heart':power>.68?'willow':'peony'})
 }
 function releaseWish(){
@@ -116,6 +119,7 @@ function releaseWish(){
 function dist(){
   let [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))
 }
+function held(g){return (performance.now()-g.pressedAt)/1000}
 canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0)return
   const x=e.clientX,y=e.clientY
@@ -130,9 +134,8 @@ canvas.addEventListener('pointerdown',e=>{
   }
   const pos=position(x,y)
   const number=show.mode==='free'&&pos&&Math.abs(pos.y-10.36)<lights.unit*.16&&Math.abs(pos.x)<lights.unit*.45
-  gesture={x,y,time:now,ori:yaw,tilt:pitch,path:[{x,y}],kind:isCat(x,y)?'cat':number?'number':'tap'}
+  gesture={x,y,pressedAt:performance.now(),ori:yaw,tilt:pitch,path:[{x,y}],number,kind:isCat(x,y)?'cat':'tap'}
   if(gesture.kind==='cat')lake.pier.pet(now)
-  if(number)lights.push(pos,now)
 })
 canvas.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId)||!gesture)return
@@ -144,20 +147,18 @@ canvas.addEventListener('pointermove',e=>{
     lastInput=now;return
   }
   const dx=x-g.x,dy=y-g.y
-  if(g.kind==='tap'&&Math.hypot(dx,dy)>9)g.kind=now-g.time>.34?'draw':'pan'
+  if(g.kind==='tap'&&Math.hypot(dx,dy)>9){
+    g.kind=held(g)>=HOLD_SECONDS?'draw':g.number?'number':'pan'
+  }
   if(g.kind==='pan'){
     lastInput=now
     yaw=clamp(g.ori+dx/innerWidth*.56,-.28,.28)
     pitch=clamp(g.tilt+dy/innerHeight*.54,-.136,.134)
   }
-  if(g.kind==='number'||g.kind==='draw'){
-    const p=position(x,y)
-    if(!p)return
-    if(g.kind==='number')lights.push(p,now)
-    else{
-      g.path.push({x,y});lights.trace(p,now)
-      if(p.y<.5&&now-lastRipple>.14)ripple(x,y)
-    }
+  if(g.kind==='number')lights.push(position(x,y),now)
+  if(g.kind==='draw'){
+    appendPoint(g.path,x,y)
+    if(now-lastRipple>.14)ripple(x,y)
   }
 })
 canvas.addEventListener('pointerup',e=>{
@@ -166,11 +167,13 @@ canvas.addEventListener('pointerup',e=>{
   if(g.kind==='wish'){if(g.id===e.pointerId){releaseWish();clearGesture()}return}
   if(g.kind==='pinch'){if(pointers.size===0)clearGesture();return}
   if(g.kind==='tap'||g.kind==='draw'){
-    const heart=heartPath(g.path)
-    if(heart){
-      const xs=g.path.map(p=>p.x),ys=g.path.map(p=>p.y)
-      fire((Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2,1,true)
-    }else if(g.kind==='tap'&&!ripple(x,y))fire(x,y,clamp((now-g.time)/1.5))
+    if(g.kind==='draw'){
+      appendPoint(g.path,x,y)
+      const heart=heartPath(g.path),center=bounds(g.path)
+      lights.afterglow={path:g.path,at:now,heart,center}
+      if(heart)fire(center.x,center.y,1,true)
+    }else if(g.number&&held(g)<HOLD_SECONDS)lights.push(position(x,y),now)
+    else if(!ripple(x,y))fire(x,y,clamp(held(g)/1.5))
     touchedAt=now
   }
   clearGesture()
@@ -215,22 +218,15 @@ function frame(stamp){
   const prev=show.mode
   show.step(dt)
   if(show.mode==='free'&&prev!=='free')freeAt=now
-  if(show.mode==='wish'&&prev==='show')clearGesture()
+  if(show.mode==='wish'&&prev==='show'){clearGesture();lights.afterglow=null}
   if(show.mode==='show'){
     while(index<score.length&&score[index].t<=show.t)lights.shoot(now,score[index++])
   }
-  if(gesture?.kind==='tap'&&now-gesture.time>.34){
-    const {x,y}=gesture
-    const p=position(x,y)
-    if(p){
-      const r=clamp(now-gesture.time,.32,1.3)
-      for(let i=0;i<3;i++)lights.trace(p.clone().add(new T.Vector3(Math.sin(now*8+i*2.1)*r,Math.cos(now*8+i*2.1)*r,0)),now)
-    }
-  }
+  const pen=gesture?.kind==='tap'||gesture?.kind==='draw'?gesture:null
   sound.sync(show,now)
   placeCamera(dt)
   const night=1-.72*ease(0,5,show.t)+.14*ease(52,59,show.t)-.36*ease(61,65,show.t)+.41*ease(79,89,show.t)
-  const flash=lights.update(now,dt,show)
+  const flash=lights.update(now,dt,show,camera,pen,pen?held(pen):0)
   lastBrightness=night
   lastFlash=flash*(reduced?.4:1)
   lake.draw(now,lastBrightness,lastFlash)

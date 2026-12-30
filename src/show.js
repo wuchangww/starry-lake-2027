@@ -48,13 +48,3 @@ export function cues(){
   }
   return list.sort((a,b)=>a.t-b.t)
 }
-export function heartPath(points){
-  if(points.length<10)return false
-  const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
-  const l=Math.min(...xs),r=Math.max(...xs),u=Math.min(...ys),b=Math.max(...ys)
-  if(Math.min(r-l,b-u)<48||(r-l)/(b-u)>2.3||(b-u)/(r-l)>2.3)return false
-  const ps=points.map(p=>[(p.x-l)/(r-l),(p.y-u)/(b-u)])
-  const [sx,sy]=ps[0],[ex,ey]=ps.at(-1)
-  if(Math.hypot(sx-ex,sy-ey)>.47)return false
-  return [[.23,.09],[.77,.09],[.5,.94],[.5,.27]].every(([x,y])=>ps.some(([a,b])=>Math.hypot(a-x,b-y)<.225))
-}

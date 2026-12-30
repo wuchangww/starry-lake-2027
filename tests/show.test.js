@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Show,cues,GATE,END,heartPath} from '../src/show.js'
+import {Show,cues,GATE,END} from '../src/show.js'
+import {heartPath} from '../src/gesture.js'
 
 test('intro does not autoplay and wish intermission is unbounded',()=>{
   const s=new Show()

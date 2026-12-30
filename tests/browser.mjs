@@ -1,4 +1,5 @@
 import {chromium} from 'playwright'
+import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 const server=await createServer({server:{host:'127.0.0.1',port:5195}})
@@ -48,10 +49,32 @@ try{
   await page.waitForFunction(()=>window.preview.show.mode==='free')
   await page.touchscreen.tap(195,267)
   assert.ok(await page.evaluate(()=>window.preview.lights.pushes.length>0))
+  await mkdir('test-results',{recursive:true})
+  const session=await page.context().newCDPSession(page)
+  const touch=(type,x,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y,id:1}]})
+  await page.waitForFunction(()=>!window.preview.lights.pushes.length)
+  await touch('touchStart',195,265)
+  await page.waitForTimeout(480)
+  for(const [x,y] of [[172,231],[149,221],[127,229],[111,253],[113,289],[125,314],
+    [195,389],[265,314],[277,289],[279,253],[263,229],[241,221],[218,231],[195,265]]){
+    await touch('touchMove',x,y)
+  }
+  await page.screenshot({path:'test-results/drawing.png'})
+  await touch('touchEnd')
+  assert.ok(await page.evaluate(()=>window.preview.lights.shells.some(s=>s.kind==='heart')))
+  assert.equal(await page.evaluate(()=>window.preview.lights.pushes.length),0)
+  await page.waitForFunction(()=>window.preview.lights.shells.some(s=>s.kind==='heart'&&s.hit))
+  await page.waitForTimeout(860)
+  await page.screenshot({path:'test-results/heart.png'})
+  await touch('touchStart',80,190)
+  await page.waitForTimeout(480)
+  await touch('touchMove',80,300)
+  await touch('touchCancel')
+  assert.equal(await page.evaluate(()=>window.preview.lights.afterglow),null)
   await page.locator('#replay').tap()
   assert.equal(await mode(),'show')
   await page.setViewportSize({width:1120,height:650})
   await page.waitForFunction(()=>window.preview.camera.aspect>1.7)
   assert.deepEqual(errors,[])
-  console.log('OK · start, sound, pause, launch, drag, wish, release, finale, scatter, replay, landscape')
+  console.log('OK · start, sound, pause, launch, drag, wish, release, finale, scatter, draw heart, cancel, replay, landscape')
 }finally{await browser.close();await server.close()}
